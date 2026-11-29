@@ -612,3 +612,14 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* Mês com muitos lançamentos: os blocos fora da tela não são desenhados até chegarem perto (NFR-006). */
+.rz-day {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+.rz-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-4) 0;
+}

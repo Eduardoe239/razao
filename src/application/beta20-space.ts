@@ -10,7 +10,16 @@ import type { IdSource, StoredItem } from './ports';
 type Registro = Record<string, unknown>;
 export type { Registro };
 
-export const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** Texto do arquivo, sem caractere de controle nem de direção (RT-A-07), aparado e cortado. */
+export const texto = (v: unknown, max: number) =>
+  typeof v === 'string'
+    ? v
+        .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+        .trim()
+        .slice(0, max)
+    : '';
+/** Identificador do arquivo como veio, sem aparar: " a" e "a" são contas diferentes (RT-A-03). */
+export const idDe = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : '');
 export const perfil = (v: unknown): WorkspaceKind | null => (v === 'PJ' ? 'PJ' : v === 'PF' ? 'PF' : null);
 
 function tipoDaConta(nome: string): AccountKind {

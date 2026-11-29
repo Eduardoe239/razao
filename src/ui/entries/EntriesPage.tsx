@@ -198,6 +198,7 @@ export function EntriesPage(p: {
         </div>
       ) : (
         <DayGroups
+          key={`${tab}/${filtro.month}`}
           groups={groupByDay(lista, view.asOf)}
           categories={categories}
           accountNames={contas}

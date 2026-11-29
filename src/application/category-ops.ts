@@ -140,6 +140,7 @@ export async function setCategoryArchived(
   const snap = await c.port.load(workspaceId);
   const todas = categoriesOf(snap);
   const atual = categoria(todas, input.categoryId);
+  if (input.archived) tarifasFicam(snap, atual);
   if (atual.archived === input.archived) {
     throw new AppError(
       'INVALID',
@@ -187,11 +188,22 @@ function previa(entries: readonly JournalEntry[]): MovePreview {
   };
 }
 
+/** RT-F-06: a categoria das tarifas recebe a tarifa das transferências; arquivar ou mesclar a deixaria escondida. */
+function tarifasFicam(snap: WorkspaceSnapshot, cat: { ledgerAccountId: string; name: string }): void {
+  if (cat.ledgerAccountId === workspaceOf(snap).feeExpenseId) {
+    throw new AppError(
+      'INVALID',
+      `"${cat.name}" recebe as tarifas das transferências e não pode ser arquivada nem mesclada. Dá para renomear.`,
+    );
+  }
+}
+
 function paraMesclar(snap: WorkspaceSnapshot, fromId: string, toId: string) {
   const todas = categoriesOf(snap);
   const de = categoria(todas, fromId);
   const para = categoria(todas, toId);
   if (de.id === para.id) throw new AppError('INVALID', 'Escolha outra categoria de destino.');
+  tarifasFicam(snap, de);
   if (de.group !== para.group) {
     throw new AppError('INVALID', 'Receita só se mescla com receita, e despesa com despesa.');
   }

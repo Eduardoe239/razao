@@ -8,12 +8,13 @@ import { money } from '@/domain/money';
 import { recordFlow } from '@/domain/income-expense';
 import { openingBalance, transfer } from '@/domain/operations';
 import type { Beta20State } from './beta20-file';
+import { AppError } from './errors';
 import { beta20Cents } from './beta20-file';
 import { formatBRL, formatStoredDate } from './format';
 import type { Workspace, WorkspaceKind } from './model';
 import type { BackupWorkspace, IdSource } from './ports';
 import type { Registro } from './beta20-space';
-import { Montagem, perfil, texto } from './beta20-space';
+import { Montagem, idDe, perfil, texto } from './beta20-space';
 
 export interface Beta20AccountLine {
   readonly name: string;
@@ -51,6 +52,8 @@ export interface Beta20Plan {
 }
 
 const FIM = parseCivilDate('2999-12-31');
+/** Limite de lançamentos por página mensal do diário (o mesmo do armazenamento). */
+const MAX_POR_MES = 100_000;
 const FATURA = 'Fatura de cartão (beta.20)';
 export interface Beta20BuildDeps {
   readonly ids: IdSource;
@@ -67,14 +70,12 @@ function rotulo(tx: Registro, cents: number | null): string {
 
 /** Monta a prévia e o conteúdo dos espaços novos. Lança AppError se o arquivo não tiver nada a importar. */
 export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan {
-  const contaPerfil = new Map(
-    state.accounts.map((a) => [texto(a['id'], 200), perfil(a['profileType']) ?? 'PF']),
-  );
-  const cartoes = new Set(state.cards.map((c) => texto(c['id'], 200)));
-  const categoriasBeta = new Map(state.categories.map((c) => [texto(c['id'], 200), texto(c['name'], 60)]));
+  const contaPerfil = new Map(state.accounts.map((a) => [idDe(a['id']), perfil(a['profileType']) ?? 'PF']));
+  const cartoes = new Set(state.cards.map((c) => idDe(c['id'])));
+  const categoriasBeta = new Map(state.categories.map((c) => [idDe(c['id']), texto(c['name'], 60)]));
   const perfis = new Set<WorkspaceKind>([...contaPerfil.values()]);
   for (const tx of state.transactions)
-    perfis.add(perfil(tx['profileType']) ?? contaPerfil.get(texto(tx['accountId'], 200)) ?? 'PF');
+    perfis.add(perfil(tx['profileType']) ?? contaPerfil.get(idDe(tx['accountId'])) ?? 'PF');
   const espacos = new Map<WorkspaceKind, Montagem>();
   for (const kind of (['PF', 'PJ'] as const).filter((k) => perfis.has(k))) {
     const id = d.ids.newId();
@@ -106,13 +107,13 @@ export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan 
   const saldoBeta = new Map<string, number>();
   for (const a of state.accounts) {
     const ini = a['initialBalanceCents'];
-    saldoBeta.set(texto(a['id'], 200), typeof ini === 'number' && Number.isSafeInteger(ini) ? ini : 0);
+    saldoBeta.set(idDe(a['id']), typeof ini === 'number' && Number.isSafeInteger(ini) ? ini : 0);
   }
   for (const tx of state.transactions) {
     const v = beta20Cents(tx, state.schemaVersion);
     if (tx['status'] !== 'pago' || v === null) continue;
     const mexe = (id: unknown, sinal: number) => {
-      const k = texto(id, 200);
+      const k = idDe(id);
       if (saldoBeta.has(k)) saldoBeta.set(k, (saldoBeta.get(k) ?? 0) + sinal * v);
     };
     const tipo = tx['type'] ?? 'despesa';
@@ -125,13 +126,13 @@ export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan 
   for (const tx of state.transactions) {
     const dia = tx['date'];
     if (typeof dia !== 'string' || !isCivilDate(dia)) continue;
-    for (const id of [texto(tx['accountId'], 200), texto(tx['toAccountId'], 200)]) {
+    for (const id of [idDe(tx['accountId']), idDe(tx['toAccountId'])]) {
       const atual = primeiroDia.get(id);
       if (id && (!atual || dia < atual)) primeiroDia.set(id, dia);
     }
   }
   for (const a of state.accounts) {
-    const id = texto(a['id'], 200);
+    const id = idDe(a['id']);
     const m = espacoDe(contaPerfil.get(id) ?? 'PF');
     if (!m) continue;
     if (!id || m.contas.has(id)) {
@@ -148,10 +149,24 @@ export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan 
     if (typeof ini === 'number' && Number.isSafeInteger(ini) && ini !== 0) {
       const conta = m.contas.get(id);
       const abertura = m.ledger.get(m.ws.openingEquityId);
-      const dia = parseCivilDate(primeiroDia.get(id) ?? state.createdAt.slice(0, 10));
-      if (conta && abertura) {
-        m.guardar(
-          openingBalance(m.ctx(dia), { account: conta.ledger, openingEquity: abertura, amount: money(ini) }),
+      try {
+        const dia = parseCivilDate(primeiroDia.get(id) ?? state.createdAt.slice(0, 10));
+        if (conta && abertura) {
+          m.guardar(
+            openingBalance(m.ctx(dia), {
+              account: conta.ledger,
+              openingEquity: abertura,
+              amount: money(ini),
+            }),
+          );
+        }
+      } catch (erro) {
+        // Um saldo inicial fora do limite não derruba a prévia inteira (RT-A-04): vai para a quarentena.
+        isolar(
+          m.ws.kind,
+          `Saldo inicial de "${conta?.name ?? 'conta'}"`,
+          `Não fechou como lançamento: ${erro instanceof Error ? erro.message : 'motivo desconhecido'}`,
+          a,
         );
       }
     }
@@ -185,7 +200,7 @@ export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan 
       continue;
     }
     const cents = beta20Cents(tx, state.schemaVersion);
-    const origem = texto(tx['accountId'], 200);
+    const origem = idDe(tx['accountId']);
     const kind = perfil(tx['profileType']) ?? contaPerfil.get(origem) ?? 'PF';
     const fora = (reason: string) => {
       isolar(kind, rotulo(tx, cents), reason, tx);
@@ -209,7 +224,7 @@ export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan 
       const status = tx['status'] === 'pago' ? 'realizado' : 'pendente';
       const descricao = texto(tx['description'], 200);
       const meta = descricao ? { description: descricao } : {};
-      const destino = texto(tx['toAccountId'], 200);
+      const destino = idDe(tx['toAccountId']);
       try {
         if (!conta) throw new Error('sem conta');
         if (tipo === 'transferencia' && cartoes.has(destino)) {
@@ -236,7 +251,7 @@ export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan 
           }
         } else {
           const group = tipo === 'receita' ? 'income' : 'expense';
-          const cat = m.categoria(group, categoriasBeta.get(texto(tx['categoryId'], 200)) ?? '');
+          const cat = m.categoria(group, categoriasBeta.get(idDe(tx['categoryId'])) ?? '');
           m.guardar(
             recordFlow(m.ctx(dia), {
               kind: tipo,
@@ -278,6 +293,13 @@ export function buildBeta20(state: Beta20State, d: Beta20BuildDeps): Beta20Plan 
       const doMes = meses.get(mes);
       if (doMes) doMes.push(e);
       else meses.set(mes, [e]);
+    }
+    const cheio = [...meses].find(([, lista]) => lista.length > MAX_POR_MES);
+    if (cheio) {
+      throw new AppError(
+        'INVALID',
+        `O arquivo tem mais de ${MAX_POR_MES.toLocaleString('pt-BR')} lançamentos em ${cheio[0]}, mais do que o Razão guarda num mês. Nada foi importado.`,
+      );
     }
     content.push({
       workspaceId: m.ws.id,

@@ -14,7 +14,7 @@ test('[NFR-006] a medição roda com 10 mil lançamentos e não toca no cofre de
   test.setTimeout(240_000);
   await criarCofre(page, false);
   await page.goto('/medicao/');
-  await page.getByRole('button', { name: 'Medir' }).click();
+  await page.getByRole('button', { name: 'Medir', exact: true }).click();
   const saida = page.locator('pre[data-pronto="1"]');
   await expect(saida).toBeVisible({ timeout: 200_000 });
   const texto = await saida.innerText();
@@ -25,6 +25,10 @@ test('[NFR-006] a medição roda com 10 mil lançamentos e não toca no cofre de
     'Desbloquear e mostrar o saldo',
     'Salvar uma transferência',
     'Gerar e conferir o backup',
+    'Lista de lançamentos',
+    'Busca em todos os meses',
+    'Salvar uma despesa',
+    'Verificação de integridade: ',
   ]) {
     expect(texto).toContain(linha);
   }

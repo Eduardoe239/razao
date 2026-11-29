@@ -3,7 +3,7 @@
 import { normalizeRecoveryCode } from '@/domain/vault-policy';
 import { AppError } from './errors';
 import type { Credential, SessionPort } from './ports';
-import { checkPassword } from './vault-rules';
+import { checkPassword, waitAfterFailures } from './vault-rules';
 
 /** Código novo já gerado, esperando a pessoa confirmar que guardou. Nada mudou ainda. */
 export interface PendingRecoveryCode {
@@ -67,19 +67,47 @@ function pendente(code: string, gravar: () => Promise<void>): PendingRecoveryCod
   };
 }
 
-export function securityOps(port: SessionPort, opened: { recoveryCode: string | null }): SecurityOps {
+export function securityOps(
+  port: SessionPort,
+  opened: { recoveryCode: string | null },
+  clock: { nowMs(): number },
+): SecurityOps {
+  // RT-C-02: senha atual errada conta como tentativa, com a mesma espera do desbloqueio (SEC-11).
+  const tentativas = { falhas: 0, ateMs: 0 };
+  const podeTentar = () => {
+    const falta = Math.ceil((tentativas.ateMs - clock.nowMs()) / 1000);
+    if (falta > 0)
+      throw new AppError('WAIT', `Muitas tentativas. Tente de novo em ${String(falta)} segundos.`);
+  };
+  const errou = () => {
+    tentativas.falhas++;
+    tentativas.ateMs = clock.nowMs() + waitAfterFailures(tentativas.falhas);
+  };
+  const conferindo = async <T>(f: () => Promise<T>): Promise<T> => {
+    podeTentar();
+    try {
+      const r = await f();
+      tentativas.falhas = 0;
+      return r;
+    } catch (e) {
+      if (e instanceof AppError && e.message === ATUAL_ERRADA) errou();
+      throw e;
+    }
+  };
   return {
     async changePassword({ current, next, repeat }) {
       senhaNova(next, repeat);
       if (next === current) throw new AppError('INVALID', 'A senha nova é igual à atual. Nada foi trocado.');
-      await trocar(port, { password: current }, { password: next }, ATUAL_ERRADA);
+      await conferindo(() => trocar(port, { password: current }, { password: next }, ATUAL_ERRADA));
     },
 
     async newRecoveryCode(currentPassword) {
       // Confere antes de mostrar: um código que não vai valer nunca aparece na tela.
-      if (!(await port.checkCredential({ password: currentPassword }))) {
-        throw new AppError('INVALID', ATUAL_ERRADA);
-      }
+      await conferindo(async () => {
+        if (!(await port.checkCredential({ password: currentPassword }))) {
+          throw new AppError('INVALID', ATUAL_ERRADA);
+        }
+      });
       const code = port.newRecoveryCode();
       return pendente(code, () =>
         trocar(port, { password: currentPassword }, { recoveryCode: code }, ATUAL_ERRADA),
@@ -97,6 +125,10 @@ export function securityOps(port: SessionPort, opened: { recoveryCode: string | 
       senhaNova(next, repeat);
       const code = port.newRecoveryCode();
       return pendente(code, async () => {
+        // RT-C-06: depois de "Agora não" ou de bloquear, este código pendente não vale mais.
+        if (opened.recoveryCode !== usado) {
+          throw new AppError('INVALID', 'Esta troca foi cancelada. Nada foi trocado.');
+        }
         await trocar(
           port,
           { recoveryCode: usado },

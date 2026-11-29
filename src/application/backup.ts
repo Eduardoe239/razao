@@ -19,7 +19,7 @@ import type {
 } from './ports';
 import { checkPassword } from './vault-rules';
 
-export const APP_VERSION = '0.1.0-alpha';
+export const APP_VERSION = '0.2.0-alpha';
 const FIM_DOS_TEMPOS = parseCivilDate('2999-12-31');
 
 const resumoSchema = z.object({

@@ -160,7 +160,8 @@ export async function importWorkspaces(
     schemaVersion: o.schemaVersion,
   });
   const gravacoes: Gravacao[] = [];
-  for (const w of data) gravacoes.push(...(await selarEspaco(dek, o.schemaVersion, o.now, w)));
+  // Laço, não "push(...)": com centenas de milhares de registros o espalhamento estoura a pilha (RT-A-01).
+  for (const w of data) for (const g of await selarEspaco(dek, o.schemaVersion, o.now, w)) gravacoes.push(g);
 
   let aberta: { abort(): void } | undefined;
   try {

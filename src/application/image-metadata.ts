@@ -28,38 +28,103 @@ export function sniffKind(b: Uint8Array): FileKind | null {
 const JPEG_FICA = new Set([0xe0, 0xe2, 0xee]);
 const jpegTira = (m: number) => (m >= 0xe1 && m <= 0xef && !JPEG_FICA.has(m)) || m === 0xfe;
 
-/** Segmentos do cabeçalho do JPEG até o começo da imagem (SOS). Lança se a estrutura não fecha. */
-function jpegSegmentos(b: Uint8Array): { marker: number; start: number; end: number }[] | 'sem-sos' {
-  const out: { marker: number; start: number; end: number }[] = [];
+interface JpegParte {
+  /** null: dados comprimidos da imagem, entre um SOS e o marcador seguinte. */
+  readonly marker: number | null;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * O JPEG inteiro, segmento a segmento, até o fim da imagem (EOI). O que vem depois do EOI (segunda imagem do
+ * MPF, "gain map", qualquer anexo) fica de fora: pode ter EXIF próprio (RT-A-06). Lança se não fecha.
+ */
+function jpegPartes(b: Uint8Array): { partes: JpegParte[]; fim: number } {
+  const partes: JpegParte[] = [];
   let i = 2;
-  while (i + 4 <= b.length) {
+  let imagem = false;
+  while (i < b.length) {
     if (b[i] !== 0xff) throw new Error('JPEG malformado');
     const marker = b[i + 1] ?? 0;
     if (marker === 0xff) {
       i += 1;
       continue;
     }
+    if (marker === 0xd9) {
+      partes.push({ marker, start: i, end: i + 2 });
+      if (!imagem) throw new Error('JPEG sem imagem');
+      return { partes, fim: i + 2 };
+    }
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      partes.push({ marker, start: i, end: i + 2 });
+      i += 2;
+      continue;
+    }
+    if (i + 4 > b.length) throw new Error('JPEG malformado');
     const len = ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0);
     if (len < 2 || i + 2 + len > b.length) throw new Error('JPEG malformado');
-    out.push({ marker, start: i, end: i + 2 + len });
-    if (marker === 0xda) return out;
+    partes.push({ marker, start: i, end: i + 2 + len });
     i += 2 + len;
+    if (marker === 0xda) {
+      imagem = true;
+      // Dados comprimidos: 0xFF só aparece seguido de 0x00 (escape), de RSTn ou de outro 0xFF.
+      let j = i;
+      while (j < b.length) {
+        if (b[j] === 0xff) {
+          const n = b[j + 1] ?? 0;
+          if (n === 0x00 || (n >= 0xd0 && n <= 0xd7)) {
+            j += 2;
+            continue;
+          }
+          if (n === 0xff) {
+            j += 1;
+            continue;
+          }
+          break;
+        }
+        j++;
+      }
+      partes.push({ marker: null, start: i, end: j });
+      i = j;
+    }
   }
-  return 'sem-sos';
+  if (!imagem) throw new Error('JPEG sem imagem');
+  // Sem EOI no fim: o arquivo termina nos dados da imagem, e nada sobra depois.
+  return { partes, fim: b.length };
 }
 
 function jpegLimpo(b: Uint8Array): Uint8Array {
-  const segs = jpegSegmentos(b);
-  if (segs === 'sem-sos') throw new Error('JPEG sem imagem');
-  const partes: Uint8Array[] = [b.subarray(0, 2)];
-  for (const s of segs) if (!jpegTira(s.marker)) partes.push(b.subarray(s.start, s.end));
-  const sos = segs[segs.length - 1];
-  partes.push(b.subarray(sos?.end ?? 2));
-  return juntar(partes);
+  const { partes } = jpegPartes(b);
+  const fica: Uint8Array[] = [b.subarray(0, 2)];
+  for (const p of partes) if (p.marker === null || !jpegTira(p.marker)) fica.push(b.subarray(p.start, p.end));
+  return juntar(fica);
 }
 
-// PNG: só os pedaços de texto, data e EXIF saem; os críticos e os de cor ficam.
-const PNG_TIRA = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
+// PNG: lista do que FICA (RT-A-06): os pedaços da imagem, da cor e da animação. Todo o resto sai, inclusive
+// os que esta lista não conhece (EXIF em "caBX", "zxIf", "exIf", textos, data).
+const PNG_FICA = new Set([
+  'IHDR',
+  'PLTE',
+  'IDAT',
+  'IEND',
+  'tRNS',
+  'cHRM',
+  'gAMA',
+  'iCCP',
+  'sBIT',
+  'sRGB',
+  'cICP',
+  'mDCV',
+  'cLLI',
+  'bKGD',
+  'hIST',
+  'pHYs',
+  'sPLT',
+  'acTL',
+  'fcTL',
+  'fdAT',
+]);
+const pngTira = (type: string) => !PNG_FICA.has(type);
 
 function pngPedacos(b: Uint8Array): { type: string; start: number; end: number }[] {
   const out: { type: string; start: number; end: number }[] = [];
@@ -78,11 +143,14 @@ function pngPedacos(b: Uint8Array): { type: string; start: number; end: number }
 
 function pngLimpo(b: Uint8Array): Uint8Array {
   const partes: Uint8Array[] = [b.subarray(0, 8)];
-  for (const p of pngPedacos(b)) if (!PNG_TIRA.has(p.type)) partes.push(b.subarray(p.start, p.end));
+  for (const p of pngPedacos(b)) if (!pngTira(p.type)) partes.push(b.subarray(p.start, p.end));
   return juntar(partes);
 }
 
-// WebP: os pedaços EXIF e "XMP " saem, e as marcas deles no VP8X são apagadas.
+// WebP: lista do que FICA (RT-A-06): imagem, transparência, animação e perfil de cor. O resto sai, e as marcas
+// de EXIF e XMP no VP8X são apagadas.
+const WEBP_FICA = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
+const webpTira = (type: string) => !WEBP_FICA.has(type);
 function webpPedacos(b: Uint8Array): { type: string; start: number; end: number }[] {
   const out: { type: string; start: number; end: number }[] = [];
   let i = 12;
@@ -99,7 +167,7 @@ function webpPedacos(b: Uint8Array): { type: string; start: number; end: number 
 function webpLimpo(b: Uint8Array): Uint8Array {
   const partes: Uint8Array[] = [];
   for (const p of webpPedacos(b)) {
-    if (p.type === 'EXIF' || p.type === 'XMP ') continue;
+    if (webpTira(p.type)) continue;
     const pedaco = b.slice(p.start, p.end);
     if (p.type === 'VP8X' && pedaco.length > 8) pedaco[8] = (pedaco[8] ?? 0) & ~0x0c;
     partes.push(pedaco);
@@ -133,17 +201,17 @@ export function stripImageMetadata(b: Uint8Array, kind: Exclude<FileKind, 'pdf'>
 /** Os metadados que sobraram na imagem (nomes dos segmentos). Vazio quando está limpa. */
 export function imageMetadata(b: Uint8Array, kind: Exclude<FileKind, 'pdf'>): string[] {
   if (kind === 'jpeg') {
-    const segs = jpegSegmentos(b);
-    if (segs === 'sem-sos') return ['estrutura'];
-    return segs
-      .filter((s) => jpegTira(s.marker))
-      .map((s) => (s.marker === 0xfe ? 'COM' : `APP${String(s.marker - 0xe0)}`));
+    const { partes, fim } = jpegPartes(b);
+    const nomes = partes
+      .filter((p): p is JpegParte & { marker: number } => p.marker !== null && jpegTira(p.marker))
+      .map((p) => (p.marker === 0xfe ? 'COM' : `APP${String(p.marker - 0xe0)}`));
+    return fim < b.length ? [...nomes, 'depois do fim'] : nomes;
   }
   if (kind === 'png')
     return pngPedacos(b)
-      .filter((p) => PNG_TIRA.has(p.type))
+      .filter((p) => pngTira(p.type))
       .map((p) => p.type);
   return webpPedacos(b)
-    .filter((p) => p.type === 'EXIF' || p.type === 'XMP ')
+    .filter((p) => webpTira(p.type))
     .map((p) => p.type.trim());
 }

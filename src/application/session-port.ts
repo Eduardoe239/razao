@@ -3,6 +3,7 @@
 import type { Clock, SessionPort } from './ports';
 import type { Prefs } from './reminder';
 import { noteChange } from './reminder';
+import { assertClosedAccountsUntouched } from './closed-accounts';
 
 /** Conta as gravações em andamento, para a atualização do app nunca recarregar no meio de uma (SEC-05). */
 export class WriteTracker {
@@ -46,7 +47,10 @@ export function anotando(port: SessionPort, prefs: Prefs, clock: Clock, writes: 
     issues: () => port.issues(),
     workspaceIds: () => port.workspaceIds(),
     load: (id) => port.load(id),
-    commit: (id, op) => anotar(port.commit(id, op)),
+    commit: async (id, op) => {
+      if (op.entries.length || op.replace?.length) assertClosedAccountsUntouched(await port.load(id), op);
+      return anotar(port.commit(id, op));
+    },
     hasOperation: (id, op) => port.hasOperation(id, op),
     readBlob: (id, b) => port.readBlob(id, b),
     verifyStorage: () => port.verifyStorage(),

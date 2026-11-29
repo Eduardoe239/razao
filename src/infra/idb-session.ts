@@ -121,7 +121,7 @@ export class IdbSession implements SessionPort {
         header = await changePassword(header, current, change.password, this.kdf);
       if (change.recoveryCode !== undefined)
         header = await rotateRecoveryCode(header, current, change.recoveryCode, this.kdf);
-      await updateVaultKeys(this.db, header);
+      await updateVaultKeys(this.db, header, row.keys);
     });
   }
 

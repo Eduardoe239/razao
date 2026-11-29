@@ -59,7 +59,8 @@ const lista = (v: unknown, nome: string): Registro[] => {
 
 /** Lê, confere o envelope e a soma de verificação. Lança AppError com o motivo; nunca grava nada. */
 export function readBeta20(text: string): Beta20State {
-  if (text.length > BETA20_MAX_BYTES) {
+  // Em bytes (UTF-8), como a beta.20 media; texto com acento ocupa mais de um byte por letra (RT-A-05).
+  if (text.length > BETA20_MAX_BYTES || new TextEncoder().encode(text).length > BETA20_MAX_BYTES) {
     throw new AppError('INVALID', 'O arquivo passa de 25 MB, o limite da beta.20. Nada foi importado.');
   }
   let bruto: unknown;

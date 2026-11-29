@@ -1,10 +1,15 @@
 // Página de medição (Volume 09, orçamentos de desempenho; D-040 e D-041), publicada em /medicao/ na prévia.
-// Mede no próprio aparelho: o Argon2id e, com 24 meses e 10 mil lançamentos sintéticos, desbloquear,
-// salvar uma transferência e gerar e conferir um backup. Usa um banco próprio ("razao-medicao"),
+// Mede no próprio aparelho: o Argon2id e, com 24 meses e 10 mil (orçamento) ou 50 mil (carga) lançamentos
+// sintéticos, desbloquear, lista, busca, salvar, sugestão de categoria, CSV, integridade e backup (NFR-006).
+// Usa um banco próprio ("razao-medicao"),
 // apagado no fim; não toca no cofre de verdade, não guarda resultado e não envia nada.
 import { argon2id } from 'hash-wasm';
 import { createRazaoApp } from '@/application/app';
+import { createSuggester } from '@/application/ai';
 import { summarize } from '@/application/backup';
+import { flowsToCsv } from '@/application/csv';
+import { emptyFilter, filterFlows, groupByDay } from '@/application/entry-list';
+import { buildSearchIndex, searchFlows } from '@/application/search';
 import { createBackupFilePort } from '@/infra/backup/file';
 import { browserClock } from '@/infra/clock';
 import { uuidv7 } from '@/infra/ids';
@@ -15,7 +20,6 @@ import './medicao.css';
 
 const DB = 'razao-medicao';
 const SENHA = 'senha de medição sintética';
-const LANCAMENTOS = 10_000;
 
 const mediana = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 const ms = (x: number) => `${x.toFixed(0)} ms`;
@@ -56,7 +60,7 @@ function apagarBanco(): Promise<void> {
   });
 }
 
-async function desempenho(log: (l: string) => void): Promise<string[]> {
+async function desempenho(log: (l: string) => void, LANCAMENTOS: number): Promise<string[]> {
   await apagarBanco();
   const local = new Map<string, string>();
   const kv = {
@@ -80,7 +84,7 @@ async function desempenho(log: (l: string) => void): Promise<string[]> {
   });
   const out: string[] = [];
   try {
-    log('Criando o cofre de medição e 10 mil lançamentos sintéticos…');
+    log(`Criando o cofre de medição e ${LANCAMENTOS.toLocaleString('pt-BR')} lançamentos sintéticos…`);
     const s0 = await (await app.prepareVault(SENHA, SENHA)).confirm();
     const hoje = browserClock.today('America/Fortaleza');
     const espaco = montarEspaco(hoje, LANCAMENTOS);
@@ -113,6 +117,63 @@ async function desempenho(log: (l: string) => void): Promise<string[]> {
     );
     if (v.accounts.length !== 10) throw new Error('O espaço de medição não abriu completo.');
 
+    // Lançamentos (o que a tela faz ao abrir): ler a lista, filtrar o mês e agrupar por dia.
+    log('Medindo a lista de lançamentos…');
+    const lista: number[] = [];
+    let linhas = await s.entries.list(MEDICAO_WS);
+    const cats = await s.entries.categories(MEDICAO_WS);
+    for (let i = 0; i < 3; i++) {
+      t = performance.now();
+      linhas = await s.entries.list(MEDICAO_WS);
+      groupByDay(filterFlows(linhas, emptyFilter(hoje.slice(0, 7)), cats), hoje);
+      lista.push(performance.now() - t);
+    }
+    out.push(
+      `Lista de lançamentos (${String(linhas.length)} receitas e despesas): mediana ${ms(mediana(lista))} (orçamento: 300 ms no computador, 600 ms no celular)`,
+    );
+    const nomes = new Map(v.accounts.map((a) => [a.account.id, a.account.name]));
+    t = performance.now();
+    const indice = buildSearchIndex(linhas, cats, nomes);
+    const montarIndice = performance.now() - t;
+    const busca: number[] = [];
+    let achados = 0;
+    for (const termo of ['mercado', 'farmacia vida 42', 'pix', 'conta de luz 7']) {
+      t = performance.now();
+      achados = searchFlows(indice, termo).length;
+      busca.push(performance.now() - t);
+    }
+    out.push(
+      `Busca em todos os meses: índice ${ms(montarIndice)}, cada busca mediana ${ms(mediana(busca))}, máximo ${ms(Math.max(...busca))} (orçamento: 300 ms; ${String(achados)} achados na última)`,
+    );
+    t = performance.now();
+    const sugerir = createSuggester(linhas, cats, [], true);
+    const sugestao = sugerir('Mercado Bom Preço da esquina', 'despesa');
+    out.push(
+      `Sugestão de categoria (treinar e sugerir): ${ms(performance.now() - t)} (${sugestao ? 'sugeriu' : 'sem sugestão'})`,
+    );
+    t = performance.now();
+    const csv = flowsToCsv(linhas, cats, nomes);
+    out.push(`Exportar CSV de tudo: ${ms(performance.now() - t)}, ${(csv.length / 1_048_576).toFixed(1)} MB`);
+    const despesa = cats.find((c) => c.group === 'expense')?.id ?? '';
+    const salvarDespesa: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      t = performance.now();
+      await s.entries.create(MEDICAO_WS, {
+        kind: 'despesa',
+        accountId: 'conta-0',
+        parts: [{ categoryId: despesa, amountCents: 1990 }],
+        date: hoje,
+        status: 'realizado',
+        description: 'Medição',
+        operationId: s.newOperationId(),
+      });
+      await s.entries.list(MEDICAO_WS);
+      salvarDespesa.push(performance.now() - t);
+    }
+    out.push(
+      `Salvar uma despesa e reler a lista: mediana ${ms(mediana(salvarDespesa))}, máximo ${ms(Math.max(...salvarDespesa))} (orçamento: 200 ms)`,
+    );
+
     log('Medindo salvar uma transferência…');
     const salvar: number[] = [];
     for (let i = 0; i < 5; i++) {
@@ -139,6 +200,13 @@ async function desempenho(log: (l: string) => void): Promise<string[]> {
       `Gerar e conferir o backup: ${ms(performance.now() - t)}, arquivo de ${(b.text.length / 1_048_576).toFixed(1)} MB (orçamento: 5.000 ms)`,
     );
 
+    log('Medindo a verificação de integridade…');
+    t = performance.now();
+    const integridade = await s.checkIntegrity();
+    out.push(
+      `Verificação de integridade: ${ms(performance.now() - t)} (${integridade.ok ? 'tudo certo' : 'DIVERGÊNCIA'})`,
+    );
+
     const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
     out.push(
       mem
@@ -159,7 +227,7 @@ function montar(): void {
   raiz.append(
     el(
       'p',
-      'Mede neste aparelho o Argon2id e, com 24 meses e 10 mil lançamentos inventados, desbloquear, salvar e fazer backup. Usa um banco separado, apagado no fim; o seu cofre não é tocado e nada é enviado. Deixe só esta aba aberta.',
+      'Mede neste aparelho o Argon2id e, com 24 meses e 10 mil lançamentos inventados (ou 50 mil, na carga), desbloquear, lista, busca, salvar, CSV, integridade e backup. Usa um banco separado, apagado no fim; o seu cofre não é tocado e nada é enviado. Deixe só esta aba aberta.',
     ),
   );
   const nav = navigator as Navigator & { deviceMemory?: number };
@@ -170,15 +238,18 @@ function montar(): void {
   ].join('\n');
   const botao = el('button', 'Medir');
   botao.type = 'button';
+  const carga = el('button', 'Medir carga (50 mil)');
+  carga.type = 'button';
   const copiar = el('button', 'Copiar resultado');
   copiar.type = 'button';
   copiar.disabled = true;
   const saida = el('pre', `${info}\n\nAguardando.`);
   saida.setAttribute('aria-live', 'polite');
-  raiz.append(botao, copiar, saida);
+  raiz.append(botao, carga, copiar, saida);
 
-  botao.addEventListener('click', () => {
+  const medir = (quantos: number) => {
     botao.disabled = true;
+    carga.disabled = true;
     copiar.disabled = true;
     void (async () => {
       const linhas = [info, ''];
@@ -188,7 +259,7 @@ function montar(): void {
       try {
         log('Medindo o Argon2id…');
         linhas.push(await argon());
-        linhas.push(...(await desempenho(log)));
+        linhas.push(...(await desempenho(log, quantos)));
       } catch (erro) {
         console.error(erro);
         linhas.push(`Falhou: ${erro instanceof Error ? erro.message : String(erro)}`);
@@ -196,8 +267,15 @@ function montar(): void {
       saida.textContent = linhas.join('\n');
       saida.dataset['pronto'] = '1';
       botao.disabled = false;
+      carga.disabled = false;
       copiar.disabled = false;
     })();
+  };
+  botao.addEventListener('click', () => {
+    medir(10_000);
+  });
+  carga.addEventListener('click', () => {
+    medir(50_000);
   });
   copiar.addEventListener('click', () => {
     void navigator.clipboard.writeText(saida.textContent);

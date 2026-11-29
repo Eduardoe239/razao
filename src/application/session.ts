@@ -89,7 +89,7 @@ export class VaultSession {
     private readonly extras: SessionExtras,
   ) {
     this.port = anotando(port, extras.prefs, clock, extras.writes);
-    this.security = securityOps(this.port, this.aberturaPorCodigo);
+    this.security = securityOps(this.port, this.aberturaPorCodigo, clock);
   }
 
   /** COF-003 e D-054: senha e código de recuperação. */
@@ -244,7 +244,10 @@ export class VaultSession {
       .map((account) => ({ account, balance: saldos.get(account.ledgerAccountId) ?? 0 }))
       .sort((a, b) => a.account.createdAt.localeCompare(b.account.createdAt));
     const total = accounts.filter((a) => !a.account.archived).reduce((s, a) => s + a.balance, 0);
-    return { workspace, accounts, total: money(total).amount, asOf };
+    // O total do espaço pode passar do limite de um lançamento; a tela continua abrindo (RT-F-02).
+    if (!Number.isSafeInteger(total))
+      throw new AppError('STORAGE', 'O total do espaço saiu do intervalo seguro.');
+    return { workspace, accounts, total, asOf };
   }
 
   /**
@@ -357,6 +360,8 @@ export class VaultSession {
   }
 
   lock(): void {
+    // RT-C-06: o código usado para abrir não fica na memória depois de bloquear.
+    this.aberturaPorCodigo.recoveryCode = null;
     this.port.close();
   }
 

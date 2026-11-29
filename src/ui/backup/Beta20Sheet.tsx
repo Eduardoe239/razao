@@ -3,6 +3,7 @@
 import type { SyntheticEvent } from 'react';
 import { useState } from 'react';
 import type { Beta20Plan } from '@/application/beta20-build';
+import { BETA20_MAX_BYTES } from '@/application/beta20-file';
 import { messageFor } from '@/application/errors';
 import { formatBRL } from '@/application/format';
 import type { VaultSession } from '@/application/session';
@@ -110,6 +111,11 @@ export function Beta20Sheet(p: { session: VaultSession; onClose: () => void; onD
     e.preventDefault();
     if (!arquivo) {
       setErro('Escolha o arquivo de backup da beta.20 (.json).');
+      return;
+    }
+    // RT-A-05: o tamanho é conferido antes de ler o arquivo para a memória.
+    if (arquivo.size > BETA20_MAX_BYTES) {
+      setErro('O arquivo passa de 25 MB, o limite da beta.20. Nada foi importado.');
       return;
     }
     setBusy(true);

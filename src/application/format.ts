@@ -1,7 +1,6 @@
 // Formatos de exibição do design system: "R$ 1.240,00", sinal com o caractere "−" (U+2212), datas dd/mm/aaaa.
 import type { CivilDate } from '@/domain/civil-date';
 import { formatCivilDate, isCivilDate } from '@/domain/civil-date';
-import { money } from '@/domain/money';
 import { formatMoney, parseMoneyInput } from '@/domain/money-text';
 import { formatRecoveryCode } from '@/domain/vault-policy';
 
@@ -9,7 +8,8 @@ export const MINUS = '−';
 
 /** Centavos inteiros em texto. Com signed, valores positivos levam "+". */
 export function formatBRL(cents: number, opts: { signed?: boolean } = {}): string {
-  const texto = formatMoney(money(Math.abs(cents)));
+  // Saldos e totais podem passar do limite de um lançamento (RT-A-02, RT-F-02): só não podem ser inválidos.
+  const texto = Number.isSafeInteger(cents) ? formatMoney({ amount: Math.abs(cents), currency: 'BRL' }) : '—';
   if (cents < 0) return `${MINUS}\u00a0${texto}`;
   if (opts.signed && cents > 0) return `+\u00a0${texto}`;
   return texto;

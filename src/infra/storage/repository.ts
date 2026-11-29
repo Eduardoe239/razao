@@ -126,7 +126,7 @@ export class VaultRepository {
           auditPageSchema,
         );
         state.auditPages.set(key[1], { page, rev: rec.rev });
-        eventos.push(...page.events);
+        for (const e of page.events) eventos.push(e);
       } catch (erro) {
         await this.problem('audit', key, rec, motivo(erro));
       }

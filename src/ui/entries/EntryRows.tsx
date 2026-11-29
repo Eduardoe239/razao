@@ -5,7 +5,8 @@ import { categoryName, signedCents } from '@/application/entry-list';
 import type { FlowRow } from '@/application/entry-ops';
 import { formatBRL, formatDate } from '@/application/format';
 import type { Category } from '@/application/model';
-import { Amount } from '../components/ds';
+import { useState } from 'react';
+import { Amount, Button } from '../components/ds';
 import { Icon } from '../components/Icon';
 
 export function flowTitle(r: FlowRow, categories: readonly Category[]): string {
@@ -101,10 +102,24 @@ export function FlowRows(p: RowsProps & { rows: readonly FlowRow[]; label: strin
   );
 }
 
+/** Linhas desenhadas de início; o resto vem em blocos, para um mês com milhares não travar a tela (NFR-006). */
+const PRIMEIRAS = 120;
+const POR_VEZ = 300;
+
 export function DayGroups(p: RowsProps & { groups: readonly DayGroup[] }) {
+  const [limite, setLimite] = useState(PRIMEIRAS);
+  const total = p.groups.reduce((n, g) => n + g.rows.length, 0);
+  const visiveis: DayGroup[] = [];
+  let desenhadas = 0;
+  for (const g of p.groups) {
+    if (desenhadas >= limite) break;
+    visiveis.push(g);
+    desenhadas += g.rows.length;
+  }
+  const faltam = total - desenhadas;
   return (
     <>
-      {p.groups.map((g) => (
+      {visiveis.map((g) => (
         <section key={g.date} className="rz-day" aria-label={g.label}>
           <div className="rz-day-head">
             <span>{g.label}</span>
@@ -113,6 +128,17 @@ export function DayGroups(p: RowsProps & { groups: readonly DayGroup[] }) {
           <FlowRows {...p} rows={g.rows} label={g.label} />
         </section>
       ))}
+      {faltam > 0 ? (
+        <div className="rz-more">
+          <Button
+            onClick={() => {
+              setLimite((l) => l + POR_VEZ);
+            }}
+          >
+            {`Mostrar mais (${faltam.toLocaleString('pt-BR')} ${faltam === 1 ? 'restante' : 'restantes'})`}
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }

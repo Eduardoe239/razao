@@ -1,11 +1,11 @@
 // Casos de uso das contas e dos espaços depois do primeiro acesso (CON-002, CON-004, CON-006, COF-007).
 // Cada um monta a operação inteira, valida com o domínio e grava de uma vez só.
 import type { CivilDate } from '@/domain/civil-date';
-import { compareDates, isCivilDate } from '@/domain/civil-date';
+import { compareDates, isCivilDate, parseCivilDate } from '@/domain/civil-date';
 import { DomainError } from '@/domain/errors';
 import type { LedgerAccount } from '@/domain/ledger';
 import { balancesAt } from '@/domain/ledger';
-import { money } from '@/domain/money';
+import { MAX_AMOUNT, money } from '@/domain/money';
 import { balanceAdjustment, transfer } from '@/domain/operations';
 import { AppError } from './errors';
 import type { Account, AccountKind, Workspace } from './model';
@@ -104,10 +104,24 @@ export async function setAccountArchived(
   const snap = await c.port.load(workspaceId);
   const ws = workspaceOf(snap);
   const { account, ledger } = contaDe(snap, input.accountId);
-  if (input.archived && saldoHoje(snap, ws, ledger.id, c.clock.today(ws.timeZone)) !== 0) {
+  if (
+    input.archived &&
+    (saldoHoje(snap, ws, ledger.id, c.clock.today(ws.timeZone)) !== 0 ||
+      saldoHoje(snap, ws, ledger.id, parseCivilDate('2999-12-31')) !== 0)
+  ) {
     throw new AppError(
       'INVALID',
       'Só dá para arquivar uma conta com saldo zero. Transfira o dinheiro ou ajuste o saldo antes. Nada foi alterado.',
+    );
+  }
+  // RT-F-01: pendente confirmado depois mudaria o saldo da conta arquivada.
+  if (
+    input.archived &&
+    snap.entries.some((e) => e.status === 'pendente' && e.lines.some((l) => l.accountId === ledger.id))
+  ) {
+    throw new AppError(
+      'INVALID',
+      'A conta tem lançamento a vencer. Confirme ou exclua antes de arquivar. Nada foi alterado.',
     );
   }
   if (!input.archived) {
@@ -187,6 +201,12 @@ export async function closeAccount(
   }
   const hoje = c.clock.today(ws.timeZone);
   const saldo = prev.balanceCents;
+  if (saldoHoje(snap, ws, ledger.id, parseCivilDate('2999-12-31')) !== saldo) {
+    throw new AppError(
+      'INVALID',
+      'A conta tem lançamento realizado com data depois de hoje. Espere a data ou edite o lançamento antes de encerrar. Nada foi alterado.',
+    );
+  }
   let entries: ReturnType<typeof transfer> = [];
   let destino: string | undefined;
   if (saldo !== 0) {
@@ -201,6 +221,12 @@ export async function closeAccount(
       throw new AppError('INVALID', 'Escolha uma conta ativa e diferente desta. Nada foi alterado.');
     }
     destino = outra.account.id;
+    if (Math.abs(saldo) > MAX_AMOUNT) {
+      throw new AppError(
+        'INVALID',
+        'O saldo passa do limite de uma transferência (R$ 9.999.999.999,99). Transfira uma parte antes e encerre depois. Nada foi alterado.',
+      );
+    }
     entries = domainSafe(() =>
       transfer(
         { operationId: input.operationId, workspaceId, date: hoje },

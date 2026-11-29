@@ -240,6 +240,22 @@ export async function deleteEntry(
 }
 
 /** LAN-006: desfazer a exclusão. Fica registrado na auditoria como as outras mudanças. */
+/** Receita ou despesa a vencer, sem vínculo, com id da própria operação gravada, uma conta e categorias certas. */
+async function pendenteLegitimo(c: OpsContext, snap: WorkspaceSnapshot, e: JournalEntry): Promise<boolean> {
+  if (!isFlow(e) || e.status !== 'pendente' || Object.keys(e.links).length) return false;
+  if (e.entryId !== `${e.operationId}/0`) return false;
+  if (!(await c.port.hasOperation(snap.workspaceId, e.operationId))) return false;
+  const categoria = e.kind === 'receita' ? 'income' : 'expense';
+  const ladoConta = e.kind === 'receita' ? 'D' : 'C';
+  let contas = 0;
+  for (const l of e.lines) {
+    const g = snap.ledger.get(l.accountId)?.group;
+    if (g === 'asset' && l.side === ladoConta) contas++;
+    else if (g !== categoria || l.side === ladoConta) return false;
+  }
+  return contas === 1 && e.lines.length >= 2;
+}
+
 export async function undoDeleteEntry(
   c: OpsContext,
   workspaceId: string,
@@ -255,6 +271,13 @@ export async function undoDeleteEntry(
     if (original.workspaceId !== workspaceId) throw new AppError('INVALID', 'Lançamento de outro espaço.');
     if (snap.entries.some((e) => e.entryId === original.entryId)) {
       throw new AppError('INVALID', 'Este lançamento já foi recuperado.');
+    }
+    // RT-F-04: o token vem de fora do domínio; só volta o que tem a forma de um pendente gravado por aqui.
+    if (!(await pendenteLegitimo(c, snap, original))) {
+      throw new AppError(
+        'INVALID',
+        'Este desfazer não confere com um lançamento a vencer deste espaço. Nada foi alterado.',
+      );
     }
     change = domainSafe(() => restorePending(original));
     alvo = original.entryId;

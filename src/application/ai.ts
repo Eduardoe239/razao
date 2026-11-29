@@ -57,14 +57,14 @@ export function createSuggester(
     rows
       .filter((r) => r.kind === kind && r.parts.length === 1 && r.description.trim())
       .map((r) => ({ description: r.description, categoryId: r.parts[0]?.categoryId ?? '' }));
-  const modelos = aiOn
-    ? { receita: trainCategorizer(exemplos('receita')), despesa: trainCategorizer(exemplos('despesa')) }
-    : null;
+  // Treina só na primeira sugestão de cada tipo: abrir a lista com 50 mil lançamentos não espera o treino.
+  const modelos: Partial<Record<'receita' | 'despesa', ReturnType<typeof trainCategorizer>>> = {};
+  const modelo = (kind: 'receita' | 'despesa') => (modelos[kind] ??= trainCategorizer(exemplos(kind)));
   return (description, kind) => {
     const regra = matchRule(rules, description, kind, serve(kind));
     if (regra)
       return { categoryId: regra.categoryId, why: `pela sua regra "${regra.pattern}"`, source: 'regra' };
-    const s = modelos?.[kind].suggest(description, serve(kind));
+    const s = aiOn ? modelo(kind).suggest(description, serve(kind)) : undefined;
     return s ? { categoryId: s.categoryId, why: porque(s), source: s.reason.kind } : undefined;
   };
 }
