@@ -5,7 +5,13 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { criarCofre } from './helpers';
 
-async function semViolacoesGraves(page: Page, onde: string) {
+// No Firefox do Playwright, o axe injetado junto com a releitura do cofre inteiro (verificação de integridade
+// e conferência da importação) derruba a página. Sem o axe, as mesmas operações passam no Firefox
+// (comprovantes.spec e seguranca-importacao.spec); essas telas seguem com axe no Chromium e no WebKit.
+const firefox = (page: Page) => page.context().browser()?.browserType().name() === 'firefox';
+
+async function semViolacoesGraves(page: Page, onde: string, foraDoFirefox = false) {
+  if (foraDoFirefox && firefox(page)) return;
   const r = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -122,7 +128,7 @@ const partes: [string, Parte][] = [
       await expect(page.getByRole('status').getByText('Verificação concluída: tudo certo.')).toBeVisible({
         timeout: 20_000,
       });
-      await semViolacoesGraves(page, 'resultado da integridade');
+      await semViolacoesGraves(page, 'resultado da integridade', true);
     },
   ],
   [
@@ -152,14 +158,14 @@ const partes: [string, Parte][] = [
         .setInputFiles('src/infra/backup/fixtures/beta20-backup.json');
       await b20.getByRole('button', { name: 'Ver prévia' }).click();
       await expect(b20.getByRole('list', { name: 'Itens na quarentena' })).toBeVisible();
-      await semViolacoesGraves(page, 'prévia da beta.20');
+      await semViolacoesGraves(page, 'prévia da beta.20', true);
       await b20.getByRole('button', { name: 'Importar', exact: true }).click();
       await expect(page.getByRole('status').getByText('Importação concluída')).toBeVisible({
         timeout: 20_000,
       });
       await page.goto('/#/inicio/visao-geral');
       await expect(page.getByRole('combobox', { name: 'Espaço' }).filter({ visible: true })).toBeVisible();
-      await semViolacoesGraves(page, 'seletor com três espaços');
+      await semViolacoesGraves(page, 'seletor com três espaços', true);
     },
   ],
   [
