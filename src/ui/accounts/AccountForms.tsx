@@ -210,6 +210,7 @@ export function TransferForm({
   const [tarifa, setTarifa] = useState('');
   const [data, setData] = useState(view.asOf as string);
   const [erros, setErros] = useState<{ valor?: string; tarifa?: string; para?: string }>({});
+  const [aviso, setAviso] = useState<string | null>(null);
   const { busy, erro, run } = useEnvio(session);
   const enviar = () => {
     const e: { valor?: string; tarifa?: string; para?: string } = {};
@@ -220,6 +221,13 @@ export function TransferForm({
     if (de === para) e.para = 'Escolha uma conta diferente da origem.';
     setErros(e);
     if (!v.ok || !t.ok || e.para) return;
+    // UT-7-02: deixar a conta negativa pede um segundo toque, com o valor que vai faltar.
+    const saldoDe = ativas.find((a) => a.account.id === de)?.balance ?? 0;
+    const depois = saldoDe - v.cents - t.cents;
+    if (depois < 0 && aviso !== `${de}:${String(v.cents + t.cents)}`) {
+      setAviso(`${de}:${String(v.cents + t.cents)}`);
+      return;
+    }
     const nomeDe = ativas.find((a) => a.account.id === de)?.account.name ?? '';
     const nomePara = ativas.find((a) => a.account.id === para)?.account.name ?? '';
     void run(
@@ -255,6 +263,11 @@ export function TransferForm({
         error={erros.tarifa}
       />
       <DateField label="Data" value={data} max={view.asOf} onChange={setData} />
+      {aviso ? (
+        <Alert tone="warning" title="A conta de origem vai ficar negativa">
+          {`${ativas.find((a) => a.account.id === de)?.account.name ?? 'A conta'} tem ${formatBRL(ativas.find((a) => a.account.id === de)?.balance ?? 0)}. Confira o valor; se estiver certo, toque em Transferir de novo.`}
+        </Alert>
+      ) : null}
       <Rodape busy={busy} label="Transferir" erro={erro} {...(onCancel ? { onCancel } : {})} />
     </form>
   );

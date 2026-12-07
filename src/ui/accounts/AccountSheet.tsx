@@ -7,10 +7,11 @@ import { Alert, Amount, Badge, Button } from '../components/ds';
 import { Sheet } from '../components/Sheet';
 import { AdjustForm, EditAccountForm, TransferForm } from './AccountForms';
 import { CloseAccountForm } from './CloseAccountForm';
+import { TransfersPanel } from './TransfersPanel';
 import { formatStoredDate } from '@/application/format';
 import { ExplainBalance } from '../ai/HomeInsights';
 
-type Modo = 'detalhe' | 'editar' | 'transferir' | 'ajustar' | 'explicar' | 'encerrar';
+type Modo = 'detalhe' | 'editar' | 'transferir' | 'ajustar' | 'explicar' | 'encerrar' | 'transferencias';
 
 const TITULO: Record<Modo, string> = {
   detalhe: '',
@@ -18,6 +19,7 @@ const TITULO: Record<Modo, string> = {
   transferir: 'Transferir',
   ajustar: 'Ajustar saldo',
   explicar: 'Por que o saldo mudou',
+  transferencias: 'Transferências',
   encerrar: 'Encerrar conta',
 };
 
@@ -111,6 +113,15 @@ export function AccountSheet(p: {
               </>
             ) : null}
             <Button
+              icon="transfer"
+              block
+              onClick={() => {
+                setModo('transferencias');
+              }}
+            >
+              Ver transferências
+            </Button>
+            <Button
               icon="edit"
               block
               onClick={() => {
@@ -147,6 +158,9 @@ export function AccountSheet(p: {
             Voltar
           </Button>
         </>
+      ) : null}
+      {modo === 'transferencias' ? (
+        <TransfersPanel {...comum} accountId={account.id} onCancel={voltar} />
       ) : null}
       {modo === 'encerrar' ? <CloseAccountForm {...comum} account={account} onCancel={voltar} /> : null}
       {modo === 'ajustar' ? (

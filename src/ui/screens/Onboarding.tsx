@@ -63,6 +63,8 @@ export function Onboarding(props: {
   const [repeticao, setRepeticao] = useState('');
   const [pendente, setPendente] = useState<PendingVault | null>(null);
   const [guardou, setGuardou] = useState(false);
+  const [codigoTrocado, setCodigoTrocado] = useState(false);
+  const senhaDoPendente = useRef<string | null>(null);
   const [session, setSession] = useState<VaultSession | null>(props.session ?? null);
   const [comEmpresa, setComEmpresa] = useState(false);
   const [empresa, setEmpresa] = useState('');
@@ -96,8 +98,17 @@ export function Onboarding(props: {
         ir('senha');
         return;
       case 'senha':
+        // UT-1-01: voltar da etapa do código e avançar de novo com a mesma senha reaproveita o mesmo código;
+        // só uma senha diferente gera outro, e a tela avisa que o anterior não vale.
+        if (pendente && senhaDoPendente.current === senha && senha === repeticao) {
+          ir('codigo');
+          return;
+        }
         await ocupado(async () => {
-          setPendente(await app.prepareVault(senha, repeticao));
+          const novo = await app.prepareVault(senha, repeticao);
+          setCodigoTrocado(pendente !== null);
+          senhaDoPendente.current = senha;
+          setPendente(novo);
           setGuardou(false);
           ir('codigo');
         });
@@ -109,6 +120,7 @@ export function Onboarding(props: {
           // A senha não fica na memória da tela depois de criar o cofre.
           setSenha('');
           setRepeticao('');
+          senhaDoPendente.current = null;
           setPendente(null);
           ir('espacos');
         });
@@ -223,6 +235,7 @@ export function Onboarding(props: {
           {etapa === 'codigo' && pendente ? (
             <CodeStep
               code={pendente.recoveryCode}
+              trocado={codigoTrocado}
               guardou={guardou}
               onGuardou={() => {
                 setGuardou(!guardou);

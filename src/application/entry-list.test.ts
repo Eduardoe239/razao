@@ -103,9 +103,19 @@ describe('[LAN-011] filtros e totais da lista', () => {
       expense: -5000,
       result: 495000,
       pending: -150000,
+      pendingCount: 1,
+      pendingExpense: 150000,
       count: 5,
     });
-    expect(flowTotals([])).toEqual({ income: 0, expense: 0, result: 0, pending: 0, count: 0 });
+    expect(flowTotals([])).toEqual({
+      income: 0,
+      expense: 0,
+      result: 0,
+      pending: 0,
+      pendingCount: 0,
+      pendingExpense: 0,
+      count: 0,
+    });
   });
 
   it('[LAN-011] agrupa por dia, do mais novo; pendente futuro diz a vencer e vencido diz atrasado', () => {

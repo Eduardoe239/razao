@@ -1,5 +1,5 @@
 // Cartão do período com os totais sempre visíveis (LAN-011) e o aviso com "Desfazer" (LAN-006).
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { FlowTotals } from '@/application/entry-list';
 import { monthLabel, shiftMonth } from '@/application/entry-list';
 import { formatBRL } from '@/application/format';
@@ -68,21 +68,44 @@ export function PeriodCard(p: {
           <dd className="rz-num">{formatBRL(terceiro.valor, { signed: true })}</dd>
         </div>
       </dl>
+      {month !== null && totals.pendingCount > 0 ? (
+        <p className="rz-period-pending">
+          {totals.pendingExpense > 0
+            ? `Falta pagar neste mês: ${formatBRL(totals.pendingExpense)}`
+            : 'Nada a pagar neste mês'}
+          {` · ${String(totals.pendingCount)} ${totals.pendingCount === 1 ? 'lançamento' : 'lançamentos'} a vencer`}
+        </p>
+      ) : null}
     </section>
   );
 }
 
 export function UndoToast(p: { texto: string; onUndo: () => void; onDone: () => void }) {
   const { onDone } = p;
+  // UT-5-01: enquanto o foco ou o ponteiro está no aviso, o tempo para de correr.
+  const [parado, setParado] = useState(false);
   useEffect(() => {
+    if (parado) return undefined;
     const t = window.setTimeout(onDone, 10_000);
     return () => {
       window.clearTimeout(t);
     };
-  }, [onDone]);
+  }, [onDone, parado]);
+  const parar = () => {
+    setParado(true);
+  };
+  const seguir = () => {
+    setParado(false);
+  };
   return (
     <div className="rz-toast-area" role="status" aria-live="polite">
-      <div className="rz-toast rz-toast-undo">
+      <div
+        className="rz-toast rz-toast-undo"
+        onFocus={parar}
+        onBlur={seguir}
+        onPointerEnter={parar}
+        onPointerLeave={seguir}
+      >
         <span>{p.texto}</span>
         <button type="button" className="rz-toast-btn" onClick={p.onUndo}>
           Desfazer

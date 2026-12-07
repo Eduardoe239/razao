@@ -8,9 +8,10 @@ import type { Suggester } from '@/application/ai';
 import { messageFor } from '@/application/errors';
 import { formatBRL, readMoney } from '@/application/format';
 import type { Category } from '@/application/model';
+import { workspaceLabel } from '@/application/model';
 import type { VaultSession, WorkspaceView } from '@/application/session';
 import { TransferForm } from '../accounts/AccountForms';
-import { Alert, Button, MoneyField, TextField } from '../components/ds';
+import { Alert, Badge, Button, MoneyField, TextField } from '../components/ds';
 import { DateField, SelectField } from '../components/Sheet';
 
 type Tipo = 'despesa' | 'receita' | 'transferencia';
@@ -134,7 +135,10 @@ export function EntryForm(p: EntryFormProps) {
       else await session.entries.create(ws, pronto);
       const nome =
         descricao.trim() || (dividido ? 'Lançamento dividido' : categoryName(categories, categoria));
-      p.onDone(`${nome} · ${formatBRL(total.cents)} ${editando ? 'alterado' : 'salvo'}.`);
+      // UT-3-01: o aviso diz em qual espaço ficou, para um lançamento no espaço errado não passar batido.
+      p.onDone(
+        `${nome} · ${formatBRL(total.cents)} ${editando ? 'alterado' : 'salvo'} em ${workspaceLabel(view.workspace)}.`,
+      );
     } catch (falha) {
       setErro(messageFor(falha));
       setBusy(false);
@@ -170,9 +174,18 @@ export function EntryForm(p: EntryFormProps) {
     </div>
   );
 
+  // UT-3-01: o formulário mostra sempre em qual espaço o lançamento vai ficar, com a cor do espaço.
+  const onde = (
+    <p className="rz-entry-space">
+      {editando ? 'Neste espaço:' : 'Lançando em'}{' '}
+      <Badge tone={view.workspace.kind === 'PJ' ? 'pj' : 'pf'}>{workspaceLabel(view.workspace)}</Badge>
+    </p>
+  );
+
   if (tipo === 'transferencia') {
     return (
       <div className="rz-form">
+        {onde}
         {seletorTipo}
         <TransferForm session={session} view={view} onDone={p.onDone} />
       </div>
@@ -189,6 +202,7 @@ export function EntryForm(p: EntryFormProps) {
         void enviar();
       }}
     >
+      {onde}
       {seletorTipo}
       <MoneyField label="Valor" value={valor} onChange={setValor} error={erros['valor']} autoFocus={!row} />
       <TextField label="Descrição" value={descricao} onChange={setDescricao} maxLength={200} />

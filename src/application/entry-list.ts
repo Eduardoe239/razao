@@ -79,6 +79,9 @@ export interface FlowTotals {
   readonly result: number;
   /** Pendentes, com sinal: o que ainda vai entrar ou sair. */
   readonly pending: number;
+  /** Quantos estão a vencer e quanto falta pagar (só as saídas), para "quanto falta pagar no mês" (UT-4-01). */
+  readonly pendingCount: number;
+  readonly pendingExpense: number;
   readonly count: number;
 }
 
@@ -86,9 +89,14 @@ export function flowTotals(rows: readonly FlowRow[]): FlowTotals {
   let income = 0;
   let expense = 0;
   let pending = 0;
+  let pendingCount = 0;
+  let pendingExpense = 0;
   for (const r of rows) {
-    if (r.status === 'pendente') pending += signedCents(r);
-    else if (r.kind === 'receita') income += r.amountCents;
+    if (r.status === 'pendente') {
+      pending += signedCents(r);
+      pendingCount++;
+      if (r.kind === 'despesa') pendingExpense += r.amountCents;
+    } else if (r.kind === 'receita') income += r.amountCents;
     else expense += r.amountCents;
   }
   return {
@@ -96,6 +104,8 @@ export function flowTotals(rows: readonly FlowRow[]): FlowTotals {
     expense: expense === 0 ? 0 : -expense,
     result: income - expense,
     pending,
+    pendingCount,
+    pendingExpense,
     count: rows.length,
   };
 }

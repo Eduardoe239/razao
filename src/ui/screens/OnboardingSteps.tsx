@@ -119,10 +119,12 @@ export function PasswordStep(p: {
 
 export function CodeStep({
   code,
+  trocado,
   guardou,
   onGuardou,
 }: {
   code: string;
+  trocado?: boolean;
   guardou: boolean;
   onGuardou: () => void;
 }) {
@@ -134,7 +136,16 @@ export function CodeStep({
           Se esquecer a senha, só este código abre o cofre. Guarde fora deste aparelho.
         </p>
       </div>
+      {trocado ? (
+        <Alert tone="warning" title="Este é um código novo">
+          Como a senha mudou, o código mostrado antes não vale mais. Guarde este.
+        </Alert>
+      ) : null}
       <CodeBox code={code} />
+      <p className="rz-help">
+        O código passa a valer quando você tocar em Continuar. Se fechar o app antes, um código novo será
+        criado na próxima vez.
+      </p>
       <CheckCard checked={guardou} onToggle={onGuardou}>
         Guardei o código em um lugar seguro
       </CheckCard>

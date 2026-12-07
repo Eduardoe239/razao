@@ -18,6 +18,7 @@ import { defaultCategoryItems } from './category-defaults';
 import type { BackupFile, BackupPreview } from './backup';
 import { createBackup, openBackup, restoreBackup } from './backup';
 import { importNewSpaces, restoreAsNew } from './restore-new';
+import { listTransfers, undoTransfer } from './transfer-undo';
 import type { Beta20Plan } from './beta20-build';
 import { buildBeta20 } from './beta20-build';
 import { readBeta20 } from './beta20-file';
@@ -329,6 +330,11 @@ export class VaultSession {
   transfer(workspaceId: string, input: Parameters<typeof ops.transferBetween>[2]) {
     return ops.transferBetween(this.ctx, workspaceId, input);
   }
+
+  /** UT-7-01: as transferências de uma conta e o "Desfazer" delas. */
+  listTransfers = (ws: string, accountId: string) => listTransfers(this.ctx, ws, accountId);
+  undoTransfer = (ws: string, input: { entryId: string; operationId: string }) =>
+    undoTransfer(this.ctx, ws, input);
 
   adjustBalance(workspaceId: string, input: Parameters<typeof ops.adjustBalance>[2]) {
     return ops.adjustBalance(this.ctx, workspaceId, input);
