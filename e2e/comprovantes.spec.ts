@@ -106,6 +106,29 @@ test.describe('comprovantes', () => {
 test.describe('verificação de integridade', () => {
   test.setTimeout(120_000);
 
+  test('[BKP-007, LAN-009] com um comprovante anexado, a verificação abre o arquivo e diz que confere', async ({
+    page,
+  }) => {
+    await criarCofre(page, false);
+    const d = await umGasto(page);
+    await d.getByLabel('Escolher comprovante').setInputFiles({
+      name: 'nota.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.7\n% nota sintética\n%%EOF'),
+    });
+    await expect(d.getByText('nota.pdf')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.goto('/#/config/backup');
+    await page.getByRole('button', { name: 'Verificar agora' }).click();
+    await expect(page.getByRole('status').getByText('Verificação concluída: tudo certo.')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByRole('list', { name: 'Resultado de Pessoal' }).getByText('Comprovantes: confere'),
+    ).toBeAttached();
+    await expect(page.getByText('1 arquivo abriu e confere com a impressão digital guardada.')).toBeVisible();
+  });
+
   test('[BKP-007] tudo certo; depois de adulterar uma página, mostra a divergência e não corrige', async ({
     page,
   }) => {
