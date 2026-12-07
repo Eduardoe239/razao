@@ -1,5 +1,5 @@
-// Conteúdo das sub-abas. Na I-05a existem de verdade a Visão geral e as Contas; as outras dizem com
-// honestidade que ainda não estão disponíveis, sem dado fictício (Volume 09: nada de demonstração como pronto).
+// Conteúdo das sub-abas. Só aparecem as que existem de verdade (D-058); área sem nada pronto abre uma
+// página única e honesta, sem dado fictício (Volume 09: nada de demonstração como pronto).
 import { useState } from 'react';
 import { formatDate } from '@/application/format';
 import type { AccountView, VaultSession, WorkspaceView } from '@/application/session';
@@ -7,12 +7,13 @@ import { ACCOUNT_KIND_LABELS } from '@/application/model';
 import { AccountSheet } from '../accounts/AccountSheet';
 import { NewAccountForm, TransferForm } from '../accounts/AccountForms';
 import type { BackupStatus } from '@/application/reminder';
-import { Alert, Amount, Badge, Button, EmptyState, StatCard } from '../components/ds';
+import { Alert, Amount, Button, EmptyState, StatCard } from '../components/ds';
 import { Sheet } from '../components/Sheet';
 import { EntriesPage } from '../entries/EntriesPage';
 import { AlertsBlock, ExplainBalanceSheet } from '../ai/HomeInsights';
 import type { Route } from './nav';
-import { BACKUP, areaOf } from './nav';
+import { BACKUP } from './nav';
+import { ParaPagar } from './ParaPagar';
 
 function iniciais(nome: string): string {
   const partes = nome.trim().split(/\s+/);
@@ -111,7 +112,9 @@ function Inicio({
         session={session}
         view={view}
         onSee={(a) => {
-          navigate({ area: 'lancamentos', sub: a.kind === 'duplicado' ? 'todos' : 'a-vencer' });
+          // Sem nada a vencer ligado ao alerta (conta que já está no vermelho), a aba "A vencer" viria vazia.
+          const aVencer = a.kind !== 'duplicado' && a.entryIds.length > 0;
+          navigate({ area: 'lancamentos', sub: aVencer ? 'a-vencer' : 'todos' });
         }}
       />
       <div className="rz-blocks rz-home">
@@ -154,19 +157,13 @@ function Inicio({
             </div>
           )}
         </section>
-        <section className="rz-card rz-section rz-home-passos" aria-labelledby="passos">
-          <h2 id="passos" className="rz-section-title">
-            Próximos passos
-          </h2>
-          <div className="rz-list" style={{ border: 0 }}>
-            {['Importar um extrato', 'Cadastrar um cartão'].map((s) => (
-              <div key={s} className="rz-suggest">
-                <span>{s}</span>
-                <Badge>Em breve</Badge>
-              </div>
-            ))}
-          </div>
-        </section>
+        <ParaPagar
+          session={session}
+          view={view}
+          onSeeAll={() => {
+            navigate({ area: 'lancamentos', sub: 'a-vencer' });
+          }}
+        />
       </div>
       {explicar ? (
         <ExplainBalanceSheet
@@ -308,13 +305,36 @@ export function PageBody({
     return <Inicio session={session} view={view} navigate={navigate} reminder={reminder} />;
   if (route.area === 'contas' && route.sub === 'contas')
     return <Contas session={session} view={view} onChanged={onChanged} />;
-  const area = areaOf(route.area);
-  const sub = area.subs(view.workspace.kind).find((s) => s.id === route.sub)?.label ?? area.label;
+  return <AreaEmBreve route={route} kind={view.workspace.kind} navigate={navigate} />;
+}
+
+/** Área que ainda não tem nada pronto: uma página só, dizendo o que vem e o que já ajuda hoje (D-059). */
+function AreaEmBreve(p: {
+  route: Route;
+  kind: WorkspaceView['workspace']['kind'];
+  navigate: (r: Route) => void;
+}) {
+  const ia = p.route.area === 'ia';
+  const titulo = ia
+    ? 'A conversa e os resumos da Razão IA ainda não estão no app'
+    : `Orçamento, previsão e ${p.kind === 'PJ' ? 'obrigações' : 'metas'} ainda não estão no app`;
+  const texto = ia
+    ? 'Quando chegarem, aparecem aqui. Por enquanto, a Razão IA sugere a categoria enquanto você digita, explica saldos e totais pelo botão Explicar e mostra até 3 alertas no Início.'
+    : 'Quando chegarem, aparecem aqui. Por enquanto, o resumo do mês em Lançamentos já mostra o que entrou, o que saiu e quanto falta pagar.';
   return (
     <div className="rz-card rz-enter">
       <EmptyState
-        title={`${sub}: ainda não disponível`}
-        text="Esta parte do Razão ainda não está pronta nesta versão de teste. Nada foi omitido dos seus dados."
+        title={titulo}
+        text={texto}
+        action={
+          <Button
+            onClick={() => {
+              p.navigate(ia ? { area: 'inicio', sub: 'visao-geral' } : { area: 'lancamentos', sub: 'todos' });
+            }}
+          >
+            {ia ? 'Ver o Início' : 'Ver o mês em Lançamentos'}
+          </Button>
+        }
       />
     </div>
   );

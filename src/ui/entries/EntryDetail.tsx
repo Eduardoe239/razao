@@ -1,5 +1,5 @@
 // Detalhe de um lançamento: conta, categorias, situação, tags e as partidas recolhidas (Volume 08, seção 6).
-import { categoryName } from '@/application/entry-list';
+import { categoryName, DUE_LABEL, dueState } from '@/application/entry-list';
 import type { FlowRow } from '@/application/entry-ops';
 import { formatBRL, formatDate } from '@/application/format';
 import type { Category } from '@/application/model';
@@ -11,7 +11,7 @@ export function EntryDetail(p: {
   row: FlowRow;
   view: WorkspaceView;
   categories: readonly Category[];
-  today: string;
+  today: FlowRow['date'];
   busy: boolean;
   erro: string | undefined;
   onEdit: () => void;
@@ -24,14 +24,14 @@ export function EntryDetail(p: {
   const { row, categories } = p;
   const conta = p.view.accounts.find((a) => a.account.id === row.accountId)?.account.name ?? 'Conta removida';
   const pendente = row.status === 'pendente';
-  const atrasado = pendente && row.date < p.today;
+  const due = dueState(row.date, p.today);
   const receita = row.kind === 'receita';
-  const situacao = pendente ? (atrasado ? 'Atrasado' : 'A vencer') : 'Realizado';
+  const situacao = pendente ? DUE_LABEL[due] : 'Realizado';
   return (
     <div className="rz-detail">
       <div className="rz-detail-head">
         <Amount cents={receita ? row.amountCents : -row.amountCents} size="lg" />
-        <Badge tone={pendente ? 'warning' : 'neutral'}>{situacao}</Badge>
+        <Badge tone={!pendente ? 'neutral' : due === 'atrasado' ? 'negative' : 'warning'}>{situacao}</Badge>
       </div>
       <span className="rz-detail-when">
         {pendente ? 'Vence em ' : 'Em '}

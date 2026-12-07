@@ -126,11 +126,11 @@ export function Shell(p: {
   const area = areaOf(rota.area);
   const subs = config ? CONFIG_SUBS : area.subs(kind);
   const tituloConfig = CONFIG_SUBS.find((s) => s.id === rota.sub)?.label ?? 'Espaços';
-  const tom = kind === 'PJ' ? 'pj' : 'pf';
+  const tom = ws?.origin ? 'outro' : kind === 'PJ' ? 'pj' : 'pf';
   const opcoes = ativos.map((w) => ({
     id: w.id,
     label: workspaceLabel(w, true),
-    tone: w.kind === 'PJ' ? ('pj' as const) : ('pf' as const),
+    tone: w.origin ? ('outro' as const) : w.kind === 'PJ' ? ('pj' as const) : ('pf' as const),
   }));
   const seletor =
     ativos.length > 1 ? (
@@ -152,7 +152,7 @@ export function Shell(p: {
           <div className="rz-top-space">
             <span className="rz-only-mobile">{seletor}</span>
             <span className="rz-only-desktop">
-              <Badge tone={tom}>{ws ? workspaceLabel(ws) : ''}</Badge>
+              <Badge tone={tom === 'outro' ? 'neutral' : tom}>{ws ? workspaceLabel(ws) : ''}</Badge>
             </span>
           </div>
           <Button

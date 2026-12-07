@@ -124,7 +124,21 @@ export function computeAlerts(input: {
       saldo += signedCents(r);
       if (saldo < menor.cents) menor = { cents: saldo, date: r.date < today ? today : r.date };
     }
-    if (menor.cents < 0) {
+    if (b.cents < 0) {
+      // UT-1-03: já está no vermelho hoje; "pode ficar" seria falso. O "Ver" leva aos lançamentos da conta.
+      const piora =
+        menor.cents < b.cents
+          ? ` Com o que vence até lá, chega a ${formatBRL(menor.cents)} em ${formatDate(menor.date)}.`
+          : '';
+      todos.push({
+        id: `saldo-negativo:${b.accountId}:hoje`,
+        kind: 'saldo-negativo',
+        tone: 'negative',
+        title: `${b.name} está no vermelho`,
+        text: `Saldo de ${formatBRL(b.cents)} hoje.${piora}`,
+        entryIds: futuros.map((r) => r.entryId),
+      });
+    } else if (menor.cents < 0) {
       todos.push({
         id: `saldo-negativo:${b.accountId}:${futuros
           .map((r) => r.entryId)

@@ -60,7 +60,8 @@
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--primary);
-  transition: width var(--dur-slow) var(--ease-out);
+  transform-origin: left center;
+  transition: transform var(--dur-slow) var(--ease-out);
 }
 .rz-ob-stage {
   flex: 1;
@@ -161,7 +162,7 @@
   place-items: center;
   background: var(--positive-soft);
   color: var(--positive);
-  animation: rz-enter 420ms var(--ease-out) both;
+  animation: rz-enter var(--dur-slow) var(--ease-out) both;
 }
 .rz-done p {
   max-width: 320px;

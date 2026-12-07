@@ -1,3 +1,4 @@
+import { formatBRL } from './format';
 // Razão IA nível 1 na aplicação: sugestão (IA-001), alertas (IA-006) e desligar (IA-013). Dados sintéticos.
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate } from '@/domain/civil-date';
@@ -135,6 +136,21 @@ describe('[IA-006] alertas priorizados', () => {
     expect(
       computeAlerts({ rows: [row({ entryId: 'x' })], balances, today: hoje, dismissed: new Set() }),
     ).toEqual([]);
+  });
+
+  it('[UT-1-03] conta que já está no vermelho diz "está no vermelho", não "pode ficar"', () => {
+    const a = computeAlerts({
+      rows: [],
+      balances: [{ accountId: 'reserva', name: 'Conta Reserva', cents: -9800 }],
+      today: hoje,
+      dismissed: new Set(),
+    });
+    expect(a).toHaveLength(1);
+    expect(a[0]?.title).toBe('Conta Reserva está no vermelho');
+    expect(a[0]?.tone).toBe('negative');
+    expect(a[0]?.text).toBe(`Saldo de ${formatBRL(-9800)} hoje.`);
+    expect(a[0]?.text).not.toContain('pode ficar');
+    expect(a[0]?.entryIds).toEqual([]);
   });
 
   it('[IA-006] saldo positivo depois dos a vencer não gera alerta de vermelho', () => {

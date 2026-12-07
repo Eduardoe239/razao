@@ -214,7 +214,7 @@ export function Onboarding(props: {
           <div className="rz-ob-progress" style={{ visibility: numero ? 'visible' : 'hidden' }}>
             <span className="rz-ob-progress-label">Etapa {numero ?? 5} de 5</span>
             <div className="rz-ob-bar">
-              <span style={{ width: `${String(((numero ?? 5) / 5) * 100)}%` }} />
+              <span style={{ transform: `scaleX(${String((numero ?? 5) / 5)})` }} />
             </div>
           </div>
           <span style={{ width: 44 }} />
@@ -228,8 +228,15 @@ export function Onboarding(props: {
               senha={senha}
               repeticao={repeticao}
               erro={undefined}
-              onSenha={setSenha}
-              onRepeticao={setRepeticao}
+              // O aviso do envio anterior some assim que a pessoa corrige a senha.
+              onSenha={(v) => {
+                setSenha(v);
+                setErro(undefined);
+              }}
+              onRepeticao={(v) => {
+                setRepeticao(v);
+                setErro(undefined);
+              }}
             />
           ) : null}
           {etapa === 'codigo' && pendente ? (

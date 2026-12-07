@@ -3,12 +3,25 @@
 import type { KeyboardEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
-/** Posiciona o indicador sobre o item escolhido. Recebe os elementos já resolvidos. */
-function posicionar(box: HTMLElement | null, ink: HTMLElement | null, selector: string): void {
+/**
+ * Posiciona o indicador sobre o item escolhido. Só `transform` anima: a linha da aba tem 100 px e escala;
+ * o fundo do seletor PF/PJ (cantos redondos, que deformariam) recebe a largura na hora e só desliza.
+ */
+function posicionar(
+  box: HTMLElement | null,
+  ink: HTMLElement | null,
+  selector: string,
+  escala: boolean,
+): void {
   const alvo = box?.querySelector<HTMLElement>(selector);
   if (!alvo || !ink) return;
-  ink.style.width = `${String(alvo.offsetWidth)}px`;
-  ink.style.transform = `translateX(${String(alvo.offsetLeft)}px)`;
+  const x = `translateX(${String(alvo.offsetLeft)}px)`;
+  if (escala) {
+    ink.style.transform = `${x} scaleX(${String(alvo.offsetWidth / 100)})`;
+  } else {
+    ink.style.width = `${String(alvo.offsetWidth)}px`;
+    ink.style.transform = x;
+  }
   ink.style.opacity = '1';
 }
 
@@ -44,7 +57,7 @@ export function Tabs({
   const box = useRef<HTMLDivElement>(null);
   const ink = useRef<HTMLSpanElement>(null);
   const medir = useCallback(() => {
-    posicionar(box.current, ink.current, '[aria-selected="true"]');
+    posicionar(box.current, ink.current, '[aria-selected="true"]', true);
   }, []);
   useRemedir(medir, value);
   const teclado = (e: KeyboardEvent) => {
@@ -84,7 +97,8 @@ export function Tabs({
 export interface SwitchOption {
   readonly id: string;
   readonly label: string;
-  readonly tone: 'pf' | 'pj';
+  /** "outro": espaço restaurado ou importado, com cor própria para não ser confundido (UT-3-03). */
+  readonly tone: 'pf' | 'pj' | 'outro';
 }
 
 /** COF-005: seletor PF/PJ. Troca o espaço inteiro; o ativo fica sempre visível. */
@@ -100,7 +114,7 @@ export function WorkspaceSwitch({
   const box = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLSpanElement>(null);
   const medir = useCallback(() => {
-    posicionar(box.current, thumb.current, '[aria-pressed="true"]');
+    posicionar(box.current, thumb.current, '[aria-pressed="true"]', false);
   }, []);
   useRemedir(medir, value);
   // Sem salto na primeira medida: a transição só liga depois.
@@ -116,6 +130,7 @@ export function WorkspaceSwitch({
         <select
           className="rz-ws-select"
           aria-label="Espaço"
+          title={ativo?.label}
           value={value}
           onChange={(e) => {
             onChange(e.target.value);

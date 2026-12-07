@@ -1,5 +1,6 @@
 // Regras do cofre que a interface aplica: força da senha, espera após erros, bloqueio e aviso do Safari.
 import { AUTO_LOCK_DEFAULT_MINUTES, shouldLock, unlockDelaySeconds } from '@/domain/vault-policy';
+import { isCommonPassword, isSequenceOrRepeat } from './common-passwords';
 
 export const MIN_PASSWORD_LENGTH = 8;
 
@@ -12,7 +13,7 @@ export interface PasswordCheck {
 
 /**
  * Medidor simples e honesto: comprimento pesa mais que símbolos (frases longas são mais fortes).
- * Senha curta demais ou repetitiva é recusada; o resto só recebe orientação.
+ * Senha curta, comum, em sequência ou repetitiva é recusada (D-044, D-058); o resto só recebe orientação.
  */
 export function checkPassword(password: string): PasswordCheck {
   const n = password.length;
@@ -20,8 +21,25 @@ export function checkPassword(password: string): PasswordCheck {
   if (n < MIN_PASSWORD_LENGTH) {
     return { score: 1, ok: false, message: `Use pelo menos ${String(MIN_PASSWORD_LENGTH)} caracteres.` };
   }
+  // D-058: senha comum, sequência ou repetição é recusada, mesmo longa. Vale só para senha nova:
+  // abrir o cofre ou um backup com a senha antiga continua funcionando.
+  if (isSequenceOrRepeat(password)) {
+    return {
+      score: 1,
+      ok: false,
+      message: 'Sequências e repetições, como 12345678 ou aaaaaaaa, são as primeiras que alguém tenta.',
+    };
+  }
+  if (isCommonPassword(password)) {
+    return {
+      score: 1,
+      ok: false,
+      message:
+        'Essa senha está entre as mais usadas e é adivinhada em segundos. Tente uma frase com três ou quatro palavras que só você junta.',
+    };
+  }
   const distintos = new Set(password.toLowerCase()).size;
-  if (distintos < 4) return { score: 1, ok: false, message: 'Evite repetir o mesmo caractere.' };
+  if (distintos < 4) return { score: 1, ok: false, message: 'Use pelo menos 4 caracteres diferentes.' };
   const variedade = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(password)).length;
   if (n >= 16 || (n >= 12 && variedade >= 3)) {
     return { score: 4, ok: true, message: 'Ótima. Frases longas são as mais fortes.' };

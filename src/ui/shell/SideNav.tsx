@@ -23,6 +23,23 @@ export function SideNav(p: {
       <nav className="rz-nav">
         {AREAS.map((a) => {
           const aberta = a.id === route.area;
+          const subs = a.subs(kind);
+          // Área com uma página só (D-058): item simples, sem sanfona nem seta.
+          if (subs.length <= 1)
+            return (
+              <button
+                key={a.id}
+                type="button"
+                className="rz-nav-item"
+                aria-current={aberta ? 'page' : undefined}
+                onClick={() => {
+                  navigate({ area: a.id, sub: subs[0]?.id ?? '' });
+                }}
+              >
+                <Icon name={a.icon} />
+                {a.label}
+              </button>
+            );
           return (
             <div key={a.id}>
               <button
@@ -30,7 +47,7 @@ export function SideNav(p: {
                 className="rz-nav-item"
                 aria-expanded={aberta}
                 onClick={() => {
-                  if (!aberta) navigate({ area: a.id, sub: a.subs(kind)[0]?.id ?? '' });
+                  if (!aberta) navigate({ area: a.id, sub: subs[0]?.id ?? '' });
                 }}
               >
                 <Icon name={a.icon} />
@@ -41,7 +58,7 @@ export function SideNav(p: {
               </button>
               <div className="rz-nav-subs" data-open={aberta}>
                 <div>
-                  {a.subs(kind).map((s) => (
+                  {subs.map((s) => (
                     <button
                       key={s.id}
                       type="button"

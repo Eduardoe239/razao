@@ -23,7 +23,7 @@
   background: transparent;
   color: var(--ink);
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .rz-period-btn:hover {
   background: var(--surface-subtle);

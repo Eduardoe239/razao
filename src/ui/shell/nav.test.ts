@@ -10,17 +10,23 @@ describe('navegação em 5 áreas', () => {
       'Planejamento',
       'Razão IA',
     ]);
-    const contas = AREAS.find((a) => a.id === 'contas');
-    expect(contas?.subs('PF').map((s) => s.label)).toEqual(['Contas', 'Cartões', 'Faturas']);
-    expect(contas?.subs('PJ').map((s) => s.label)).toEqual(['Contas', 'A receber', 'A pagar', 'Cartões']);
-    const plan = AREAS.find((a) => a.id === 'planejamento');
-    expect(plan?.subs('PJ').map((s) => s.id)).toContain('obrigacoes');
-    expect(plan?.subs('PF').map((s) => s.id)).toContain('metas');
+    // D-058: só aparece sub-aba que tem conteúdo; área sem nada pronto tem uma página só.
+    const subs = (id: string, k: 'PF' | 'PJ') =>
+      AREAS.find((a) => a.id === id)
+        ?.subs(k)
+        .map((s) => s.label);
+    for (const k of ['PF', 'PJ'] as const) {
+      expect(subs('inicio', k)).toEqual(['Visão geral']);
+      expect(subs('lancamentos', k)).toEqual(['Todos', 'Entradas', 'Saídas', 'A vencer']);
+      expect(subs('contas', k)).toEqual(['Contas']);
+      expect(subs('planejamento', k)).toEqual(['Planejamento']);
+      expect(subs('ia', k)).toEqual(['Razão IA']);
+    }
   });
 
-  it('[COF-005] rota de outro tipo de espaço cai na primeira sub-aba; rota desconhecida volta ao Início', () => {
+  it('[COF-005] rota de sub-aba que não existe cai na primeira; rota desconhecida volta ao Início', () => {
     expect(parseRoute('#/contas/faturas', 'PJ')).toEqual({ area: 'contas', sub: 'contas' });
-    expect(parseRoute('#/contas/a-pagar', 'PJ')).toEqual({ area: 'contas', sub: 'a-pagar' });
+    expect(parseRoute('#/planejamento/metas', 'PF')).toEqual({ area: 'planejamento', sub: 'visao' });
     expect(parseRoute('#/qualquer/coisa', 'PF')).toEqual(HOME);
     expect(parseRoute('', 'PF')).toEqual(HOME);
     expect(routeHash({ area: 'ia', sub: 'resumos' })).toBe('#/ia/resumos');

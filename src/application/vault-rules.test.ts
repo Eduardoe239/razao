@@ -39,6 +39,42 @@ describe('regras do cofre na interface', () => {
     expect(checkPassword('Casaazul1').score).toBe(3);
   });
 
+  it('[COF-001, UT-6-01] recusa senha comum, sequência e repetição, mesmo com 8 ou mais caracteres', () => {
+    for (const fraca of [
+      '12345678',
+      '87654321',
+      'password123',
+      'Password1',
+      'p@ssw0rd',
+      'senha123',
+      'Senha@2024',
+      'qwerty123',
+      'abcdefgh',
+      'qwertyui',
+      'aaaaaaaa',
+      '12121212',
+      'abcabcabc',
+      'flamengo10',
+      '20051998',
+    ]) {
+      expect(checkPassword(fraca).ok, fraca).toBe(false);
+    }
+    expect(checkPassword('password123').message).toContain('mais usadas');
+    expect(checkPassword('12345678').message).toContain('Sequências');
+  });
+
+  it('[COF-001] frases e senhas pessoais continuam aceitas', () => {
+    for (const boa of [
+      'janela azul de sábado',
+      'cafe1234x',
+      'uma frase longa de teste',
+      'Casa azul 19',
+      'maria e joao 2024',
+    ]) {
+      expect(checkPassword(boa).ok, boa).toBe(true);
+    }
+  });
+
   it('[SEC-11] espera só a partir da 5ª falha', () => {
     expect(waitAfterFailures(4)).toBe(0);
     expect(waitAfterFailures(5)).toBe(30_000);

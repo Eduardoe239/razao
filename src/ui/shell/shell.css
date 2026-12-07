@@ -235,6 +235,11 @@
     color: var(--ink);
     font-weight: 600;
   }
+  .rz-nav-item[aria-current='page'] {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 600;
+  }
   .rz-nav-item:focus-visible,
   .rz-nav-sub:focus-visible {
     outline: 2px solid var(--focus);
@@ -251,12 +256,20 @@
   .rz-nav-subs {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows var(--dur-base) var(--ease-out);
   }
   .rz-nav-subs[data-open='true'] {
     grid-template-rows: 1fr;
   }
+  .rz-nav-subs[data-open='true'] > div {
+    opacity: 1;
+    transform: none;
+  }
   .rz-nav-subs > div {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity var(--dur-base) var(--ease-out),
+      transform var(--dur-base) var(--ease-out);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -313,15 +326,15 @@
   .rz-home {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
-      'stat passos'
+      'stat pagar'
       'contas contas';
     align-items: start;
   }
   .rz-home-stat {
     grid-area: stat;
   }
-  .rz-home-passos {
-    grid-area: passos;
+  .rz-home-pagar {
+    grid-area: pagar;
   }
   .rz-home-contas {
     grid-area: contas;

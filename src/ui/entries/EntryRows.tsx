@@ -1,12 +1,12 @@
 // Linhas de lançamento, usadas na lista por dia e nos resultados da busca. No modo de seleção, cada linha
 // vira uma caixa de marcar (recategorizar em lote, CAT-004).
 import type { DayGroup } from '@/application/entry-list';
-import { categoryName, signedCents } from '@/application/entry-list';
+import { categoryName, DUE_LABEL, dueState, signedCents } from '@/application/entry-list';
 import type { FlowRow } from '@/application/entry-ops';
 import { formatBRL, formatDate } from '@/application/format';
 import type { Category } from '@/application/model';
 import { useState } from 'react';
-import { Amount, Button } from '../components/ds';
+import { Amount, Badge, Button } from '../components/ds';
 import { Icon } from '../components/Icon';
 
 export function flowTitle(r: FlowRow, categories: readonly Category[]): string {
@@ -30,6 +30,13 @@ export interface RowsProps {
     { readonly marked: ReadonlySet<string>; readonly toggle: (id: string) => void } | undefined;
   /** Na busca, a data aparece na linha, porque os resultados não vêm agrupados por dia. */
   readonly showDate?: boolean;
+  /** Com a data de hoje, o pendente mostra "Vence hoje", "A vencer" ou "Atrasado" na linha (UT-7-05). */
+  readonly today?: FlowRow['date'];
+}
+
+function SeloVencimento({ date, today }: { date: FlowRow['date']; today: FlowRow['date'] }) {
+  const d = dueState(date, today);
+  return <Badge tone={d === 'atrasado' ? 'negative' : 'warning'}>{DUE_LABEL[d]}</Badge>;
 }
 
 function Conteudo({ r, p }: { r: FlowRow; p: RowsProps }) {
@@ -46,6 +53,7 @@ function Conteudo({ r, p }: { r: FlowRow; p: RowsProps }) {
       <div>
         <div className="rz-tx-title">{titulo}</div>
         <div className="rz-tx-meta">
+          {r.status === 'pendente' && p.today ? <SeloVencimento date={r.date} today={p.today} /> : null}
           {p.showDate ? `${formatDate(r.date)} · ` : ''}
           {p.accountNames.get(r.accountId) ?? ''} · {cat}
           {r.edited ? ' · editado' : ''}

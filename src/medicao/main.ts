@@ -125,7 +125,7 @@ async function desempenho(log: (l: string) => void, LANCAMENTOS: number): Promis
     for (let i = 0; i < 3; i++) {
       t = performance.now();
       linhas = await s.entries.list(MEDICAO_WS);
-      groupByDay(filterFlows(linhas, emptyFilter(hoje.slice(0, 7)), cats), hoje);
+      groupByDay(filterFlows(linhas, emptyFilter(hoje.slice(0, 7)), cats));
       lista.push(performance.now() - t);
     }
     out.push(

@@ -206,6 +206,10 @@
 .rz-dot-pj {
   background: var(--workspace-pj);
 }
+/* Espaço restaurado ou importado (UT-3-03, telas da D-059). */
+.rz-dot-outro {
+  background: var(--chart-4);
+}
 
 /* Card + Stat */
 .rz-card {
@@ -560,7 +564,7 @@
 }
 .rz-fill {
   transform-origin: left center;
-  animation: rz-grow 700ms var(--ease-out) both;
+  animation: rz-grow var(--dur-slow) var(--ease-out) both;
 }
 .rz-insight,
 .rz-alert {
@@ -583,9 +587,11 @@
   border-radius: 2px;
   background: var(--primary);
   pointer-events: none;
+  /* Largura fixa e escala: o navegador só recompõe, sem refazer o layout a cada quadro. */
+  width: 100px;
+  transform-origin: left center;
   transition:
     transform var(--dur-base) var(--ease-out),
-    width var(--dur-base) var(--ease-out),
     opacity var(--dur-fast);
 }
 .rz-seg {
@@ -607,8 +613,5 @@
   border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
-  transition:
-    transform var(--dur-base) var(--ease-out),
-    width var(--dur-base) var(--ease-out),
-    opacity var(--dur-fast);
+  transition: none;
 }

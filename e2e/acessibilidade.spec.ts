@@ -38,6 +38,8 @@ for (const tema of ['light', 'dark'] as const) {
       '#/config/espacos',
       '#/config/categorias',
       '#/config/ia',
+      '#/planejamento/visao',
+      '#/ia/visao',
     ]) {
       await page.goto(`/${t}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

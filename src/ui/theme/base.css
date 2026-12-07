@@ -47,7 +47,13 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  /* "Carregando" continua girando devagar: parado, pareceria travado. */
+  .rz-spinner {
+    animation-duration: 1400ms !important;
+    animation-iteration-count: infinite !important;
   }
 }
 

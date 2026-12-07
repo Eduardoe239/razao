@@ -10,7 +10,10 @@ import {
   emptyFilter,
   filterFlows,
   flowTotals,
+  dueState,
+  DUE_LABEL,
   groupByDay,
+  toPay,
   lastCategory,
   monthLabel,
   shiftMonth,
@@ -118,18 +121,31 @@ describe('[LAN-011] filtros e totais da lista', () => {
     });
   });
 
-  it('[LAN-011] agrupa por dia, do mais novo; pendente futuro diz a vencer e vencido diz atrasado', () => {
-    const g = groupByDay(rows, parseCivilDate('2026-11-27'));
+  it('[LAN-011] agrupa por dia, do mais novo', () => {
+    const g = groupByDay(rows);
     expect(g.map((x) => [x.label, x.totalCents, x.rows.length])).toEqual([
-      ['Ter, 1º de dezembro · a vencer', -150000, 1],
+      ['Ter, 1º de dezembro', -150000, 1],
       ['Ter, 10 de novembro', 500000 - 1000 - 3000, 3],
       ['Sex, 30 de outubro', -1000, 1],
     ]);
-    expect(groupByDay([rows[2] as FlowRow], parseCivilDate('2026-12-05'))[0]?.label).toBe(
-      'Ter, 1º de dezembro · atrasado',
-    );
     expect(dayLabel(parseCivilDate('2026-11-26'))).toBe('Qui, 26 de novembro');
     expect(dayLabel(parseCivilDate('2024-02-29'))).toBe('Qui, 29 de fevereiro');
+  });
+
+  it('[D-059] "Para pagar": só despesas pendentes, da mais antiga, até 5, com total de todas', () => {
+    const p = toPay(rows, 1);
+    expect(p.rows.map((r) => r.status)).toEqual(['pendente']);
+    expect(p.rows.every((r) => r.kind === 'despesa')).toBe(true);
+    expect(p.count).toBe(rows.filter((r) => r.status === 'pendente' && r.kind === 'despesa').length);
+    expect(toPay([]).rows).toEqual([]);
+  });
+
+  it('[UT-7-05] vence hoje não é atrasado: a mesma regra no Início, na lista e no detalhe', () => {
+    const hoje = parseCivilDate('2026-12-07');
+    expect(dueState(parseCivilDate('2026-12-06'), hoje)).toBe('atrasado');
+    expect(dueState(hoje, hoje)).toBe('hoje');
+    expect(dueState(parseCivilDate('2026-12-08'), hoje)).toBe('a-vencer');
+    expect(DUE_LABEL.hoje).toBe('Vence hoje');
   });
 
   it('[LAN-011] meses: nome, voltar e avançar atravessando o ano', () => {

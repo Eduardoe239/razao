@@ -112,7 +112,8 @@ test.describe('telas e rede', () => {
     const telas = [
       '#/inicio/visao-geral',
       '#/contas/contas',
-      '#/planejamento/orcamento',
+      '#/planejamento/visao',
+      '#/ia/visao',
       '#/config/backup',
       '#/config/espacos',
     ];

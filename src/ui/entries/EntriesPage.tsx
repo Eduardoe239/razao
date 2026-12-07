@@ -199,7 +199,8 @@ export function EntriesPage(p: {
       ) : (
         <DayGroups
           key={`${tab}/${filtro.month}`}
-          groups={groupByDay(lista, view.asOf)}
+          groups={groupByDay(lista)}
+          today={view.asOf}
           categories={categories}
           accountNames={contas}
           onOpen={(id) => {

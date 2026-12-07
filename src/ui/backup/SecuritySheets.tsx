@@ -9,6 +9,7 @@ import { checkPassword } from '@/application/vault-rules';
 import { CodeBox } from '../components/CodeBox';
 import { Alert, Button, StrengthMeter, TextField } from '../components/ds';
 import { Sheet } from '../components/Sheet';
+import { ConfirmDialog } from '../components/Confirm';
 
 function Erro({ texto }: { texto: string | undefined }) {
   return texto ? (
@@ -216,9 +217,20 @@ export function RecoveryOfferSheet(p: {
   const [pendente, setPendente] = useState<PendingRecoveryCode | null>(null);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | undefined>();
-  const agoraNao = () => {
+  const [perguntar, setPerguntar] = useState(false);
+  const sair = () => {
     p.session.security.dismissRecoveryOffer();
     p.onClose();
+  };
+  // UT-1-02: com senha digitada ou código na tela, sair pergunta antes; nada é salvo sem confirmar.
+  const comAlgo = senha !== '' || repeticao !== '' || pendente !== null;
+  const podeFechar = () => {
+    if (!comAlgo) return true;
+    setPerguntar(true);
+    return false;
+  };
+  const agoraNao = () => {
+    if (podeFechar()) sair();
   };
   const seguir = async (e: SyntheticEvent) => {
     e.preventDefault();
@@ -233,7 +245,19 @@ export function RecoveryOfferSheet(p: {
     }
   };
   return (
-    <Sheet title="Crie uma senha nova" onClose={agoraNao}>
+    <Sheet title="Crie uma senha nova" onClose={sair} guard={podeFechar}>
+      {perguntar ? (
+        <ConfirmDialog
+          title="Sair sem terminar?"
+          text="A senha nova e o código novo não serão salvos. O cofre continua abrindo com a senha antiga e com o código que você usou agora."
+          keepLabel="Continuar"
+          leaveLabel="Sair sem salvar"
+          onKeep={() => {
+            setPerguntar(false);
+          }}
+          onLeave={sair}
+        />
+      ) : null}
       {pendente ? (
         <ConfirmarCodigo
           pendente={pendente}

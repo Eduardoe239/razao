@@ -185,6 +185,11 @@ export function BackupPage(p: {
             Restaurar backup
           </Button>
         </div>
+        <p className="rz-help rz-backup-aparelhos">
+          <strong>Usar em outro aparelho:</strong> faça um backup aqui, leve o arquivo e escolha
+          &quot;Restaurar backup&quot; no outro aparelho. O Razão não sincroniza sozinho: os dados ficam só
+          nos aparelhos onde você os coloca.
+        </p>
       </section>
 
       <section className="rz-card rz-section" aria-labelledby="senha-codigo">

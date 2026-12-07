@@ -27,11 +27,8 @@ export const AREAS: readonly Area[] = [
     short: 'Início',
     question: 'Como estou agora?',
     icon: 'home',
-    subs: () => [
-      t('visao-geral', 'Visão geral'),
-      t('vencimentos', 'Vencimentos'),
-      t('atividade', 'Atividade'),
-    ],
+    // Vencimentos e Atividade voltam quando existirem; hoje "Para pagar" fica na Visão geral (D-059).
+    subs: () => [t('visao-geral', 'Visão geral')],
   },
   {
     id: 'lancamentos',
@@ -52,15 +49,8 @@ export const AREAS: readonly Area[] = [
     short: 'Contas',
     question: 'Onde está o dinheiro?',
     icon: 'wallet',
-    subs: (k) =>
-      k === 'PJ'
-        ? [
-            t('contas', 'Contas'),
-            t('a-receber', 'A receber'),
-            t('a-pagar', 'A pagar'),
-            t('cartoes', 'Cartões'),
-          ]
-        : [t('contas', 'Contas'), t('cartoes', 'Cartões'), t('faturas', 'Faturas')],
+    // Cartões e faturas (PF) e A receber, A pagar e Cartões (PJ) entram com os cartões da Alpha 2b.
+    subs: () => [t('contas', 'Contas')],
   },
   {
     id: 'planejamento',
@@ -68,12 +58,8 @@ export const AREAS: readonly Area[] = [
     short: 'Planejar',
     question: 'Vou fechar no azul?',
     icon: 'chart',
-    subs: (k) => [
-      t('orcamento', 'Orçamento'),
-      t('previsao', 'Previsão'),
-      k === 'PJ' ? t('obrigacoes', 'Obrigações') : t('metas', 'Metas'),
-      t('relatorios', 'Relatórios'),
-    ],
+    // Orçamento, Previsão, Metas (PF) ou Obrigações (PJ) e Relatórios: página única até existirem (D-059).
+    subs: () => [t('visao', 'Planejamento')],
   },
   {
     id: 'ia',
@@ -81,7 +67,8 @@ export const AREAS: readonly Area[] = [
     short: 'Razão IA',
     question: 'Me explica?',
     icon: 'spark',
-    subs: () => [t('conversa', 'Conversa'), t('resumos', 'Resumos')],
+    // Conversa e Resumos: página única até existirem (D-059).
+    subs: () => [t('visao', 'Razão IA')],
   },
 ];
 

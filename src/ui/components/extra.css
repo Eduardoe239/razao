@@ -140,11 +140,13 @@
   border-radius: 50%;
   border: 2px solid var(--line-control);
   transition:
-    border-width var(--dur-fast),
-    border-color var(--dur-fast);
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
+/* O anel de 6 px vem de uma sombra interna: a borda não muda de espessura, então nada se remede. */
 .rz-choice[aria-checked='true'] .rz-radio {
-  border: 6px solid var(--primary);
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 4px var(--primary);
 }
 .rz-check-card {
   align-items: center;
@@ -222,21 +224,10 @@
 .rz-seg-thumb.rz-seg-ready {
   transition:
     transform var(--dur-base) var(--ease-out),
-    width var(--dur-base) var(--ease-out),
     opacity var(--dur-fast);
 }
 .rz-seg-btn {
   min-height: 32px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }
 
 .rz-fieldset legend {
@@ -363,6 +354,34 @@
   animation: rz-enter var(--dur-slow) var(--ease-out) both;
 }
 
+/* Saída: um pouco mais rápida que a entrada (220 ms) e só com transform e opacity (D-059). */
+@keyframes rz-slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes rz-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rz-sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+.rz-sheet[data-saindo] {
+  animation: rz-slide-out var(--dur-base) var(--ease-out) both;
+  pointer-events: none;
+}
+.rz-sheet[data-saindo]::backdrop {
+  animation: rz-fade-out var(--dur-base) var(--ease-out) both;
+}
+.rz-toast-saindo {
+  animation: rz-fade-out var(--dur-fast) var(--ease-out) both;
+}
+
 /* No celular, o detalhe sobe de baixo (D-050) */
 @keyframes rz-sheet-up {
   from {
@@ -382,6 +401,9 @@
     max-height: 88vh;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     animation: rz-sheet-up var(--dur-slow) var(--ease-out) both;
+  }
+  .rz-sheet.rz-sheet-bottom[data-saindo] {
+    animation: rz-sheet-down var(--dur-base) var(--ease-out) both;
   }
 }
 
@@ -405,7 +427,8 @@
   background: transparent;
   border: 0;
   min-width: 0;
-  max-width: 220px;
+  /* O nome inteiro cabe: "Pessoal (restaurado em 07/12)" não é cortado (UT-3-03). */
+  max-width: min(360px, 70vw);
   text-overflow: ellipsis;
   cursor: pointer;
 }
@@ -413,4 +436,43 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+/* Pergunta antes de perder algo (D-058): por cima do painel, centralizada, com a opção segura primeiro. */
+.rz-confirm {
+  width: min(400px, calc(100vw - 48px));
+  max-width: none;
+  margin: auto;
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  animation: rz-enter var(--dur-base) var(--ease-out) both;
+}
+.rz-confirm::backdrop {
+  background: rgba(7, 16, 31, 0.5);
+  animation: rz-fade var(--dur-fast) var(--ease-out) both;
+}
+.rz-confirm-title {
+  margin: 0 0 var(--space-2);
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.rz-confirm-text {
+  margin: 0 0 var(--space-4);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.rz-confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.rz-confirm-actions .rz-btn {
+  min-height: 44px;
+  justify-content: center;
 }

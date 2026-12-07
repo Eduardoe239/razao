@@ -110,6 +110,24 @@ export function flowTotals(rows: readonly FlowRow[]): FlowTotals {
   };
 }
 
+/**
+ * Início, bloco "Para pagar" (D-059): despesas a vencer e atrasadas, da mais antiga para a mais nova,
+ * até `limite` linhas; o total e a contagem são de todas.
+ */
+export function toPay(
+  rows: readonly FlowRow[],
+  limite = 5,
+): { rows: FlowRow[]; count: number; totalCents: number } {
+  const todas = rows
+    .filter((r) => r.status === 'pendente' && r.kind === 'despesa')
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    rows: todas.slice(0, limite),
+    count: todas.length,
+    totalCents: todas.reduce((t, r) => t + r.amountCents, 0),
+  };
+}
+
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const MESES = [
   'janeiro',
@@ -157,8 +175,22 @@ export interface DayGroup {
   readonly rows: readonly FlowRow[];
 }
 
-/** Do dia mais novo para o mais antigo; pendente de data futura diz "a vencer". */
-export function groupByDay(rows: readonly FlowRow[], today: CivilDate): DayGroup[] {
+/**
+ * UT-7-05: uma regra só para o que está pendente, igual no Início, na lista e no detalhe.
+ * Vence hoje não é atrasado; atrasado é só o que venceu antes de hoje.
+ */
+export type DueState = 'atrasado' | 'hoje' | 'a-vencer';
+export function dueState(date: CivilDate, today: CivilDate): DueState {
+  return date < today ? 'atrasado' : date === today ? 'hoje' : 'a-vencer';
+}
+export const DUE_LABEL: Readonly<Record<DueState, string>> = {
+  atrasado: 'Atrasado',
+  hoje: 'Vence hoje',
+  'a-vencer': 'A vencer',
+};
+
+/** Do dia mais novo para o mais antigo. A situação de cada pendente vai na própria linha (dueState). */
+export function groupByDay(rows: readonly FlowRow[]): DayGroup[] {
   const grupos = new Map<string, FlowRow[]>();
   for (const r of [...rows].sort((a, b) => b.date.localeCompare(a.date))) {
     const lista = grupos.get(r.date) ?? [];
@@ -167,11 +199,9 @@ export function groupByDay(rows: readonly FlowRow[], today: CivilDate): DayGroup
   }
   return [...grupos].map(([d, lista]) => {
     const date = parseCivilDate(d);
-    const pendentes = lista.every((r) => r.status === 'pendente');
-    const sufixo = pendentes ? (d > today ? ' · a vencer' : ' · atrasado') : '';
     return {
       date,
-      label: dayLabel(date) + sufixo,
+      label: dayLabel(date),
       totalCents: lista.reduce((t, r) => t + signedCents(r), 0),
       rows: lista,
     };
