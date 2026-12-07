@@ -39,6 +39,7 @@ export async function criarCofre(page: Page, comEmpresa: boolean) {
   await page.getByRole('button', { name: 'Concluir' }).click();
   await expect(page.getByRole('heading', { name: 'Tudo pronto' })).toBeVisible();
   await page.getByRole('button', { name: 'Ir para o Início' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
   return codigo;
 }
 

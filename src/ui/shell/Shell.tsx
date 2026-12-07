@@ -79,6 +79,8 @@ export function Shell(p: {
       setRota(parseRoute(window.location.hash, kind));
     };
     window.addEventListener('hashchange', ouvir);
+    // O endereço pode ter mudado entre o primeiro desenho e esta linha; sem isso a troca se perde.
+    ouvir();
     return () => {
       window.removeEventListener('hashchange', ouvir);
     };
