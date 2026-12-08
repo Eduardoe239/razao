@@ -98,8 +98,16 @@ test.describe('comprovantes', () => {
     });
     const item = d.getByRole('listitem').filter({ hasText: 'nota.pdf' });
     await expect(item).toContainText('PDF ·');
+    // UT-2-04: pergunta antes, com o nome do arquivo; "Manter" não apaga nada.
     await d.getByRole('button', { name: 'Remover nota.pdf' }).click();
+    const pergunta = page.getByRole('alertdialog', { name: 'Remover o comprovante nota.pdf?' });
+    await expect(pergunta.getByRole('button', { name: 'Manter' })).toBeFocused();
+    await pergunta.getByRole('button', { name: 'Manter' }).click();
+    await expect(item).toBeVisible();
+    await d.getByRole('button', { name: 'Remover nota.pdf' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remover', exact: true }).click();
     await expect(d.getByText('Nenhum comprovante.')).toBeVisible();
+    await expect(d.getByRole('button', { name: 'Anexar comprovante' })).toBeFocused();
   });
 });
 

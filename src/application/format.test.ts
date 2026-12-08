@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate } from '@/domain/civil-date';
-import { formatBRL, formatDate, readMoney, recoveryGroups } from './format';
+import { dateText, formatBRL, formatDate, maskDate, readDate, readMoney, recoveryGroups } from './format';
 
 describe('formatos da interface', () => {
   it('[NFR-009] valores em R$ com o sinal tipográfico do design system', () => {
@@ -23,5 +23,25 @@ describe('formatos da interface', () => {
 
   it('[COF-001] código de recuperação em 4 grupos de 6', () => {
     expect(recoveryGroups('0123456789ABCDEFGHJKMNPQ')).toEqual(['012345', '6789AB', 'CDEFGH', 'JKMNPQ']);
+  });
+});
+
+describe('datas digitadas (UT-7-04)', () => {
+  it('põe as barras enquanto se digita e aceita colar aaaa-mm-dd', () => {
+    expect(maskDate('0')).toBe('0');
+    expect(maskDate('071')).toBe('07/1');
+    expect(maskDate('07122026')).toBe('07/12/2026');
+    expect(maskDate('07/12/20269')).toBe('07/12/2026');
+    expect(maskDate('2026-12-07')).toBe('07/12/2026');
+  });
+  it('lê dia/mês/ano e recusa o que não existe', () => {
+    expect(readDate('07/12/2026')).toEqual({ ok: true, date: '2026-12-07' });
+    expect(readDate('29/02/2028')).toEqual({ ok: true, date: '2028-02-29' });
+    expect(readDate('29/02/2027').ok).toBe(false);
+    expect(readDate('31/04/2026').ok).toBe(false);
+    expect(readDate('07/12').ok).toBe(false);
+    expect(readDate('').ok).toBe(false);
+    expect(dateText('2026-12-07')).toBe('07/12/2026');
+    expect(dateText('qualquer')).toBe('');
   });
 });

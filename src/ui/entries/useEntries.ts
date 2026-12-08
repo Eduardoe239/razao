@@ -2,6 +2,7 @@
 // na primeira vez (D-049); em modo seguro nada é gravado e a tela mostra o que existe.
 import { useEffect, useState } from 'react';
 import { messageFor } from '@/application/errors';
+import type { DeletedRow } from '@/application/deleted-ops';
 import type { FlowRow } from '@/application/entry-ops';
 import type { Category, CategoryRuleItem } from '@/application/model';
 import type { VaultSession, WorkspaceView } from '@/application/session';
@@ -14,6 +15,8 @@ export type EntriesState =
       readonly rows: readonly FlowRow[];
       readonly categories: readonly Category[];
       readonly rules: readonly CategoryRuleItem[];
+      /** D-058: o que pode voltar de Excluídos. */
+      readonly deleted: readonly DeletedRow[];
     };
 
 /**
@@ -31,11 +34,12 @@ export function useEntries(session: VaultSession, view: WorkspaceView, chave = 0
         await session.entries.ensureDefaults(workspaceId);
         categories = await session.entries.categories(workspaceId);
       }
-      const [rows, rules] = await Promise.all([
+      const [rows, rules, deleted] = await Promise.all([
         session.entries.list(workspaceId),
         session.entries.rules(workspaceId),
+        session.entries.deleted(workspaceId),
       ]);
-      if (vivo) setEstado({ t: 'ok', rows, categories, rules });
+      if (vivo) setEstado({ t: 'ok', rows, categories, rules, deleted });
     };
     ler().catch((e: unknown) => {
       if (vivo) setEstado({ t: 'erro', msg: messageFor(e) });

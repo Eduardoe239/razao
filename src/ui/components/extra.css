@@ -476,3 +476,58 @@
   min-height: 44px;
   justify-content: center;
 }
+
+/* Data em dia/mês/ano (UT-7-04): o campo de texto com o botão do calendário por cima, à direita. */
+.rz-date {
+  position: relative;
+}
+.rz-date .rz-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding-right: 48px;
+}
+.rz-date-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.rz-date-btn:hover {
+  color: var(--ink);
+}
+.rz-date-native {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+.rz-date-atalhos {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.rz-date-atalhos .rz-btn {
+  min-height: 44px;
+}
+.rz-date-atalhos .rz-btn[aria-pressed='true'] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* UT-4-02: ao focar um campo com erro, ele para abaixo do cabeçalho do painel e acima dos botões fixos. */
+.rz-sheet :is(input, select, textarea, button, [tabindex]) {
+  scroll-margin-block: 88px 104px;
+}

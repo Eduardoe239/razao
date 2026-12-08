@@ -106,3 +106,117 @@ test('[UT-2-06] Backup e segurança explica como usar em outro aparelho', async 
   await page.goto('/#/config/backup');
   await expect(page.getByText('Usar em outro aparelho:')).toBeVisible();
 });
+
+// ---- Lote 2 do I-01b: formulário, foco e exclusão ----
+
+async function abrirNovo(page: import('@playwright/test').Page) {
+  await page.goto('/#/lancamentos/todos');
+  await page.getByRole('button', { name: 'Novo lançamento' }).filter({ visible: true }).first().click();
+  return page.getByRole('dialog', { name: 'Novo lançamento' });
+}
+
+test('[UT-2-01, UT-2-02] categoria começa vazia e o valor aparece por extenso', async ({ page }) => {
+  await criarCofre(page, false);
+  const d = await abrirNovo(page);
+  await expect(d.getByLabel('Categoria', { exact: true })).toHaveValue('');
+  await d.getByLabel('Valor', { exact: true }).fill('4590');
+  await expect(
+    d.getByText(/R\$\s4\.590,00 · quatro mil, quinhentos e noventa reais\. Para centavos, use vírgula/),
+  ).toBeVisible();
+  await d.getByLabel('Valor', { exact: true }).fill('45,90');
+  await expect(d.getByText(/quarenta e cinco reais e noventa centavos$/)).toBeVisible();
+});
+
+test('[UT-4-02] salvar sem categoria diz o que falta e leva o foco ao campo', async ({ page }) => {
+  await criarCofre(page, false);
+  const d = await abrirNovo(page);
+  await d.getByLabel('Valor', { exact: true }).fill('10,00');
+  await d.getByRole('button', { name: 'Salvar lançamento' }).click();
+  await expect(d.getByText('Falta 1 campo para salvar')).toBeVisible();
+  await expect(d.getByLabel('Categoria', { exact: true })).toBeFocused();
+  await expect(d.getByText('Escolha a categoria.')).toBeVisible();
+});
+
+test('[UT-4-03, UT-2-12] fechar com algo preenchido pergunta; vazio fecha direto', async ({ page }) => {
+  await criarCofre(page, false);
+  await abrirNovo(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const d = await abrirNovo(page);
+  await d.getByLabel('Valor', { exact: true }).fill('4.590,00');
+  await page.keyboard.press('Escape');
+  const pergunta = page.getByRole('alertdialog', { name: 'Descartar este lançamento?' });
+  await expect(pergunta.getByRole('button', { name: 'Continuar editando' })).toBeFocused();
+  await pergunta.getByRole('button', { name: 'Continuar editando' }).click();
+  await expect(d.getByLabel('Valor', { exact: true })).toHaveValue('4.590,00');
+  await d.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Descartar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Nenhum lançamento ainda')).toBeVisible();
+});
+
+test('[UT-7-04] data sempre em dia/mês/ano, com atalhos e aviso de data que não existe', async ({ page }) => {
+  await criarCofre(page, false);
+  const d = await abrirNovo(page);
+  const data = d.getByRole('textbox', { name: 'Data' });
+  await expect(data).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
+  const hoje = await data.inputValue();
+  await d.getByRole('button', { name: 'Ontem' }).click();
+  await expect(data).not.toHaveValue(hoje);
+  await expect(d.getByRole('button', { name: 'Ontem' })).toHaveAttribute('aria-pressed', 'true');
+  await data.fill('');
+  await data.pressSequentially('31022026');
+  await expect(data).toHaveValue('31/02/2026');
+  await d.getByLabel('Descrição').focus();
+  await expect(d.getByText('Essa data não existe.')).toBeVisible();
+  await d.getByRole('button', { name: 'Hoje' }).click();
+  await expect(data).toHaveValue(hoje);
+  await expect(d.getByText('Essa data não existe.')).toHaveCount(0);
+});
+
+test('[UT-5-03] ao dividir, o foco vai para a primeira categoria; ao adicionar, para a nova', async ({
+  page,
+}) => {
+  await criarCofre(page, false);
+  const d = await abrirNovo(page);
+  await d.getByLabel('Valor', { exact: true }).fill('100,00');
+  await d.getByLabel('Dividir em mais de uma categoria').check();
+  await expect(d.getByLabel('Categoria 1')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(d.getByLabel('Valor 1')).toBeFocused();
+  await d.getByRole('button', { name: 'Adicionar categoria' }).click();
+  await expect(d.getByLabel('Categoria 3')).toBeFocused();
+});
+
+test('[UT-2-03, UT-5-01, UT-5-02] excluído vai para Excluídos e volta; o foco segue o que mudou', async ({
+  page,
+}) => {
+  await criarCofre(page, false);
+  const d = await abrirNovo(page);
+  await d.getByLabel('Valor', { exact: true }).fill('45,90');
+  await d.getByLabel('Descrição').fill('Farmácia Centro');
+  await d.getByLabel('Categoria', { exact: true }).selectOption({ index: 1 });
+  await d.getByRole('button', { name: 'Salvar lançamento' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const linha = page.getByRole('button', { name: /^Farmácia Centro / });
+  await linha.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir' }).click();
+  // UT-5-02: o que foi excluído sumiu; o foco vai para o "Desfazer".
+  await expect(page.getByRole('button', { name: 'Desfazer' })).toBeFocused();
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(linha).toBeFocused();
+
+  // Excluído de novo, volta pela tela Excluídos, sem prazo.
+  await linha.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir' }).click();
+  await expect(linha).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ver excluídos (1)' }).click();
+  const ex = page.getByRole('dialog', { name: 'Excluídos' });
+  await ex.getByRole('button', { name: 'Restaurar Farmácia Centro' }).click();
+  await expect(ex.getByText('Farmácia Centro voltou para Lançamentos.').first()).toBeVisible();
+  await expect(ex.getByText('Nada excluído')).toBeVisible();
+  await ex.getByRole('button', { name: 'Fechar' }).click();
+  await expect(linha).toBeVisible();
+});

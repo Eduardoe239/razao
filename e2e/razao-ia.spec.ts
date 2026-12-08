@@ -21,7 +21,7 @@ async function gasto(
   await d.getByLabel('Categoria', { exact: true }).selectOption({ label: categoria });
   if (opcoes.pendente) {
     await d.getByRole('button', { name: 'A vencer' }).click();
-    await d.getByLabel('Data').fill(opcoes.pendente);
+    await d.getByRole('textbox', { name: 'Data' }).fill(opcoes.pendente);
   }
   await d.getByRole('button', { name: 'Salvar lançamento' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -1,6 +1,7 @@
 // Entidades da Alpha 1 guardadas no espaço: o espaço e as contas (Volume 05, seção 2).
 // Tudo o que volta do armazenamento passa por estes esquemas antes de chegar à interface (SEC-06).
 import { z } from 'zod';
+import { journalEntrySchema } from './journal-schema';
 
 export const WORKSPACE_KINDS = ['PF', 'PJ'] as const;
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
@@ -133,7 +134,20 @@ export const ENTITY = {
   alertDismissal: 'alert-dismissal',
   attachment: 'attachment',
   importQuarantine: 'import-quarantine',
+  deletedPending: 'deleted-pending',
 } as const;
+
+/**
+ * D-058: lançamento a vencer excluído. O domínio apaga o pendente (ele não mexe em saldo), então uma cópia
+ * fica cifrada no espaço para aparecer em Excluídos. Item não se apaga: restaurado fica com `restored`.
+ */
+export const deletedPendingSchema = z.object({
+  id: z.string().min(1).max(200),
+  entry: journalEntrySchema,
+  deletedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  restored: z.boolean(),
+});
+export type DeletedPending = z.infer<typeof deletedPendingSchema>;
 
 /** BKP-008: o que veio da beta.20 e não pôde virar lançamento. Fica cifrado no espaço, com o motivo. */
 export const importQuarantineSchema = z.object({

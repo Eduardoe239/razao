@@ -39,6 +39,8 @@ import {
 } from './category-rule-ops';
 import type { FlowEntryInput, FlowRow, UndoToken } from './entry-ops';
 import { confirmEntry, createEntry, deleteEntry, editEntry, listFlows, undoDeleteEntry } from './entry-ops';
+import type { DeletedRow } from './deleted-ops';
+import { listDeleted } from './deleted-ops';
 import type { Category, CategoryRuleItem } from './model';
 import type { IdSource } from './ports';
 import { categoriesOf } from './session-read';
@@ -81,6 +83,8 @@ export interface EntryOps {
     input: { entryId: string } & Op,
   ): Promise<{ result: Resultado; undo: UndoToken | null }>;
   undoRemove(workspaceId: string, input: { undo: UndoToken } & Op): Gravacao;
+  /** D-058: os excluídos que ainda podem voltar; restaurar é `undoRemove` com o `undo` de cada um. */
+  deleted(workspaceId: string): Promise<DeletedRow[]>;
   confirm(workspaceId: string, input: { entryId: string; date: string } & Op): Gravacao;
   /** IA-013: a Razão IA nível 1 está ligada neste aparelho? */
   aiEnabled(): boolean;
@@ -136,6 +140,7 @@ export function entryOps(c: OpsContext, ids: IdSource, prefs: Prefs): EntryOps {
     edit: (ws, id, input) => editEntry(c, ws, id, input),
     remove: (ws, input) => deleteEntry(c, ws, input),
     undoRemove: (ws, input) => undoDeleteEntry(c, ws, input),
+    deleted: (ws) => listDeleted(c, ws),
     confirm: (ws, input) => confirmEntry(c, ws, input),
     aiEnabled: () => aiEnabled(prefs),
     setAiEnabled: (on) => {

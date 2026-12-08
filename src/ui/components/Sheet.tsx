@@ -168,35 +168,4 @@ export function SelectField(p: {
 }
 
 /** Data com o seletor nativo do navegador; o valor é aaaa-mm-dd e a tela mostra no formato local. */
-export function DateField(p: {
-  label: string;
-  value: string;
-  max?: string;
-  onChange: (v: string) => void;
-  error?: string | undefined;
-}) {
-  const id = useId();
-  return (
-    <div className={p.error ? 'rz-field rz-field-error' : 'rz-field'}>
-      <label className="rz-label" htmlFor={id}>
-        {p.label}
-      </label>
-      <input
-        id={id}
-        type="date"
-        className="rz-input"
-        value={p.value}
-        max={p.max}
-        aria-invalid={p.error ? 'true' : undefined}
-        onChange={(e) => {
-          p.onChange(e.target.value);
-        }}
-      />
-      {p.error ? (
-        <span className="rz-help" role="alert">
-          {p.error}
-        </span>
-      ) : null}
-    </div>
-  );
-}
+export { DateField } from './DateField';

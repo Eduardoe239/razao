@@ -246,3 +246,26 @@ export function lastCategory(rows: readonly FlowRow[], kind: 'receita' | 'despes
   const r = [...rows].filter((x) => x.kind === kind).sort((a, b) => b.date.localeCompare(a.date))[0];
   return r?.parts.length === 1 ? r.parts[0]?.categoryId : undefined;
 }
+
+/**
+ * UT-2-01 com J-02: as categorias usadas há pouco viram atalhos de um toque, sem vir escolhidas sozinhas.
+ * Do lançamento mais novo para o mais antigo, sem repetir e só as que ainda podem ser usadas.
+ */
+export function recentCategories(
+  rows: readonly FlowRow[],
+  kind: 'receita' | 'despesa',
+  usaveis: ReadonlySet<string>,
+  n = 3,
+): string[] {
+  const saida: string[] = [];
+  const ordem = [...rows]
+    .filter((x) => x.kind === kind)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.entryId.localeCompare(a.entryId));
+  for (const r of ordem) {
+    for (const parte of r.parts) {
+      if (usaveis.has(parte.categoryId) && !saida.includes(parte.categoryId)) saida.push(parte.categoryId);
+      if (saida.length >= n) return saida;
+    }
+  }
+  return saida;
+}

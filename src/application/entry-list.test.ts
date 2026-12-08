@@ -15,6 +15,7 @@ import {
   groupByDay,
   toPay,
   lastCategory,
+  recentCategories,
   monthLabel,
   shiftMonth,
 } from './entry-list';
@@ -167,5 +168,11 @@ describe('[LAN-011] filtros e totais da lista', () => {
     expect(lastCategory(rows, 'despesa')).toBe('mer');
     expect(lastCategory(rows, 'receita')).toBe('sal');
     expect(lastCategory([], 'receita')).toBeUndefined();
+    // Atalhos: mais recentes primeiro, sem repetir, só as que ainda podem ser usadas.
+    expect(recentCategories(rows, 'despesa', new Set(['mer', 'far', 'laz']))[0]).toBe('mer');
+    expect(recentCategories(rows, 'despesa', new Set())).toEqual([]);
+    expect(new Set(recentCategories(rows, 'despesa', new Set(['mer', 'far', 'laz']))).size).toBe(
+      recentCategories(rows, 'despesa', new Set(['mer', 'far', 'laz'])).length,
+    );
   });
 });

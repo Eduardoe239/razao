@@ -5,6 +5,7 @@ import type { AttachmentInfo } from '@/application/attachment-ops';
 import { messageFor } from '@/application/errors';
 import type { VaultSession } from '@/application/session';
 import { Alert, Button } from '../components/ds';
+import { ConfirmDialog } from '../components/Confirm';
 import { Icon } from '../components/Icon';
 import { downloadBytes, readAttachmentFile } from './attachment-file';
 
@@ -91,6 +92,10 @@ export function EntryAttachments(p: {
       setFoto({ id: a.id, url: URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: a.mime })) });
     });
 
+  // UT-2-04: remover um comprovante pergunta antes, com o nome do arquivo; não há como desfazer.
+  const [remocao, setRemocao] = useState<AttachmentInfo | null>(null);
+  const [removido, setRemovido] = useState<string | null>(null);
+  const anexarBtn = useRef<HTMLDivElement>(null);
   const remover = (a: AttachmentInfo) =>
     agir(async () => {
       await session.entries.removeAttachment(workspaceId, {
@@ -99,11 +104,33 @@ export function EntryAttachments(p: {
       });
       if (foto?.id === a.id) setFoto(null);
       setVersao((v) => v + 1);
+      setRemovido(a.name);
       p.onChanged();
     });
+  // O botão que foi apertado sumiu com o arquivo: terminado, o foco vai para "Anexar comprovante".
+  useEffect(() => {
+    if (removido && !busy) anexarBtn.current?.querySelector('button')?.focus();
+  }, [removido, busy]);
 
   return (
     <section className="rz-attach" aria-label="Comprovantes">
+      {remocao ? (
+        <ConfirmDialog
+          title={`Remover o comprovante ${remocao.name}?`}
+          text="O arquivo sai do cofre e dos próximos backups. O lançamento continua como está. Isso não pode ser desfeito."
+          keepLabel="Manter"
+          leaveLabel="Remover"
+          danger
+          onKeep={() => {
+            setRemocao(null);
+          }}
+          onLeave={() => {
+            const a = remocao;
+            setRemocao(null);
+            void remover(a);
+          }}
+        />
+      ) : null}
       <h3 className="rz-attach-title">Comprovantes</h3>
       {lista?.length ? (
         <ul className="rz-attach-list">
@@ -152,7 +179,10 @@ export function EntryAttachments(p: {
                       icon="trash"
                       disabled={busy}
                       aria-label={`Remover ${a.name}`}
-                      onClick={() => void remover(a)}
+                      onClick={() => {
+                        setRemovido(null);
+                        setRemocao(a);
+                      }}
                     />
                   </span>
                 </div>
@@ -166,6 +196,9 @@ export function EntryAttachments(p: {
       ) : lista ? (
         <p className="rz-attach-empty">Nenhum comprovante. Foto ou PDF de até 5 MB.</p>
       ) : null}
+      <p className="rz-visually-hidden" role="status">
+        {removido ? `Comprovante ${removido} removido.` : ''}
+      </p>
       {aviso ? (
         <Alert tone="warning" title="Muitos comprovantes">
           Os comprovantes deste espaço passam de 500 MB. O backup fica grande; faça um backup de cada espaço.
@@ -189,9 +222,11 @@ export function EntryAttachments(p: {
           if (f) void anexar(f);
         }}
       />
-      <Button icon="clip" block busy={busy} onClick={() => input.current?.click()}>
-        Anexar comprovante
-      </Button>
+      <div ref={anexarBtn}>
+        <Button icon="clip" block busy={busy} onClick={() => input.current?.click()}>
+          Anexar comprovante
+        </Button>
+      </div>
       <p className="rz-attach-hint">
         A foto é guardada sem localização e sem dados do aparelho. O PDF é guardado como veio.
       </p>

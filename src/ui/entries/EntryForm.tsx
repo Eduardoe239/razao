@@ -1,21 +1,26 @@
 // Novo lançamento, edição e duplicar (LAN-001 a LAN-008, LAN-010; J-02). A categoria sugerida pela regra
 // já vem escolhida e sempre pode ser trocada (CAT-003). Clique duplo grava uma vez só (LAN-012).
-import { useRef, useState } from 'react';
-import { categoryName, categoryOptions, lastCategory } from '@/application/entry-list';
+// I-01b (D-058): categoria começa vazia, valor por extenso, erro junto ao campo com foco nele, data em
+// dia/mês/ano e "Descartar?" ao fechar com algo preenchido.
+import { useEffect, useRef, useState } from 'react';
+import { categoryName, categoryOptions, recentCategories } from '@/application/entry-list';
+import { moneyInWords } from '@/application/extenso';
 import type { FlowEntryInput, FlowRow } from '@/application/entry-ops';
 import { parseTags } from '@/application/entry-ops';
 import type { Suggester } from '@/application/ai';
 import { messageFor } from '@/application/errors';
-import { formatBRL, readMoney } from '@/application/format';
+import { formatBRL, readMoney, shiftDate } from '@/application/format';
 import type { Category } from '@/application/model';
 import { workspaceLabel } from '@/application/model';
 import type { VaultSession, WorkspaceView } from '@/application/session';
 import { TransferForm } from '../accounts/AccountForms';
 import { Alert, Badge, Button, MoneyField, TextField } from '../components/ds';
 import { DateField, SelectField } from '../components/Sheet';
+import type { Parte } from './EntrySplit';
+import { EntrySplit } from './EntrySplit';
+import { EntryCategory } from './EntryCategory';
 
 type Tipo = 'despesa' | 'receita' | 'transferencia';
-type Parte = { categoryId: string; valor: string };
 
 export interface EntryFormProps {
   readonly session: VaultSession;
@@ -28,6 +33,8 @@ export interface EntryFormProps {
   readonly onDone: (message: string) => void;
   /** Sugestão de categoria (regras e Razão IA nível 1), montada uma vez por quem abre o formulário. */
   readonly suggest: Suggester;
+  /** Avisa quem abriu se há algo preenchido, para perguntar antes de descartar (UT-4-03, UT-2-12). */
+  readonly onDirty?: (sujo: boolean) => void;
 }
 
 const centavos = (c: number) => formatBRL(c).replace(/^R\$\s/, '');
@@ -43,7 +50,8 @@ export function EntryForm(p: EntryFormProps) {
   const inicialCat = row?.parts.length === 1 ? (row.parts[0]?.categoryId ?? '') : '';
   const [valor, setValor] = useState(row ? centavos(row.amountCents) : '');
   const [descricao, setDescricao] = useState(row?.description ?? '');
-  const [categoria, setCategoria] = useState(inicialCat || (lastCategory(p.rows, 'despesa') ?? ''));
+  // UT-2-01: lançamento novo começa sem categoria; a sugestão da regra ou da IA aparece ao digitar.
+  const [categoria, setCategoria] = useState(inicialCat);
   const [catTocada, setCatTocada] = useState(row !== undefined);
   const [dividido, setDividido] = useState((row?.parts.length ?? 0) > 1);
   const [partes, setPartes] = useState<Parte[]>(
@@ -64,7 +72,9 @@ export function EntryForm(p: EntryFormProps) {
   const [erro, setErro] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const op = useRef<string | null>(null);
-  const select = useRef<HTMLDivElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [tentativa, setTentativa] = useState(0);
+  const [ligouDivisao, setLigouDivisao] = useState(false);
 
   // CAT-003 e IA-001: regra da pessoa, histórico ou palavras, só enquanto ela não escolheu a categoria sozinha.
   const sugerida =
@@ -73,15 +83,42 @@ export function EntryForm(p: EntryFormProps) {
       : undefined;
   const categoriaFinal = sugerida?.categoryId ?? categoria;
 
-  /** Ao trocar de tipo, a categoria volta para a última usada naquele tipo (receita só oferece receita). */
+  /** Ao trocar entre entrada e saída, a categoria volta a ficar vazia (receita só oferece receita). */
   const mudarTipo = (novo: Tipo) => {
     setTipo(novo);
     const k = novo === 'receita' ? 'receita' : 'despesa';
     if (k !== kind) {
-      setCategoria(lastCategory(p.rows, k) ?? '');
+      setCategoria('');
       setCatTocada(false);
     }
   };
+
+  // Algo foi preenchido ou mudou desde que o formulário abriu?
+  const retrato = JSON.stringify([
+    tipo,
+    valor,
+    descricao,
+    categoria,
+    dividido,
+    partes,
+    conta,
+    data,
+    status,
+    tags,
+    nota,
+  ]);
+  const [inicial] = useState(retrato);
+  const sujo = retrato !== inicial && !busy;
+  const { onDirty } = p;
+  useEffect(() => {
+    onDirty?.(sujo);
+  }, [sujo, onDirty]);
+
+  // UT-4-02: depois de tentar salvar com erro, o foco vai para o primeiro campo com problema.
+  useEffect(() => {
+    if (!tentativa) return;
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [tentativa]);
 
   const total = readMoney(valor);
   const somaPartes = partes.reduce((s, x) => {
@@ -96,6 +133,8 @@ export function EntryForm(p: EntryFormProps) {
     if (!total.ok) e['valor'] = valor.trim() ? total.reason : 'Digite o valor.';
     if (!conta) e['conta'] = 'Escolha a conta.';
     if (!dividido && !categoriaFinal) e['categoria'] = 'Escolha a categoria.';
+    if (!data) e['data'] = 'Digite a data como dia/mês/ano.';
+    else if (status === 'realizado' && data > hoje) e['data'] = 'Data futura só como A vencer.';
     if (dividido) {
       partes.forEach((x, i) => {
         const v = readMoney(x.valor);
@@ -110,7 +149,10 @@ export function EntryForm(p: EntryFormProps) {
       }
     }
     setErros(e);
-    if (Object.keys(e).length || !total.ok) return;
+    if (Object.keys(e).length || !total.ok) {
+      setTentativa((t) => t + 1);
+      return;
+    }
     const input: Omit<FlowEntryInput, 'operationId'> = {
       kind,
       accountId: conta,
@@ -193,8 +235,15 @@ export function EntryForm(p: EntryFormProps) {
   }
 
   const opcoesSelect = [{ value: '', label: 'Escolha a categoria' }, ...opcoes];
+  const nErros = Object.keys(erros).length;
+  const recentes = recentCategories(p.rows, kind, new Set(opcoes.map((o) => o.value)));
+  // UT-2-02: o valor por extenso, para "4590" não passar como R$ 4.590,00 sem a pessoa ver.
+  const ajudaValor = total.ok
+    ? `${formatBRL(total.cents)} · ${moneyInWords(total.cents)}${valor.includes(',') ? '' : '. Para centavos, use vírgula: 45,90'}`
+    : undefined;
   return (
     <form
+      ref={form}
       className="rz-form"
       noValidate
       onSubmit={(e) => {
@@ -202,108 +251,48 @@ export function EntryForm(p: EntryFormProps) {
         void enviar();
       }}
     >
+      {Object.keys(erros).length ? (
+        <Alert
+          tone="negative"
+          title={nErros === 1 ? 'Falta 1 campo para salvar' : `Faltam ${String(nErros)} campos para salvar`}
+        >
+          Confira o que está marcado em vermelho.
+        </Alert>
+      ) : null}
       {onde}
       {seletorTipo}
-      <MoneyField label="Valor" value={valor} onChange={setValor} error={erros['valor']} autoFocus={!row} />
+      <MoneyField
+        label="Valor"
+        value={valor}
+        onChange={setValor}
+        error={erros['valor']}
+        autoFocus={!row}
+        help={ajudaValor}
+      />
       <TextField label="Descrição" value={descricao} onChange={setDescricao} maxLength={200} />
-      {sugerida ? (
-        <div className="rz-suggestion" role="status">
-          <span>
-            Categoria sugerida: <strong>{categoryName(categories, sugerida.categoryId)}</strong>
-            <span className="rz-suggestion-why">{sugerida.why}</span>
-          </span>
-          <Button
-            size="sm"
-            onClick={() => {
-              setCategoria(sugerida.categoryId);
-              setCatTocada(true);
-              select.current?.querySelector('select')?.focus();
-            }}
-          >
-            Trocar
-          </Button>
-        </div>
-      ) : null}
       {!dividido ? (
-        <div ref={select}>
-          <SelectField
-            label="Categoria"
-            value={categoriaFinal}
-            onChange={(v) => {
-              setCatTocada(true);
-              setCategoria(v);
-            }}
-            options={opcoesSelect}
-            error={erros['categoria']}
-          />
-        </div>
+        <EntryCategory
+          categories={categories}
+          options={opcoesSelect}
+          value={categoriaFinal}
+          suggested={sugerida}
+          recent={recentes}
+          error={erros['categoria']}
+          onPick={(v) => {
+            setCatTocada(true);
+            setCategoria(v);
+          }}
+        />
       ) : (
-        <fieldset className="rz-fieldset rz-split">
-          <legend className="rz-label">Dividir em categorias</legend>
-          {partes.map((x, i) => (
-            <div key={i} className="rz-split-row">
-              <SelectField
-                label={`Categoria ${String(i + 1)}`}
-                value={x.categoryId}
-                onChange={(v) => {
-                  setPartes(partes.map((y, j) => (j === i ? { ...y, categoryId: v } : y)));
-                }}
-                options={opcoesSelect}
-                error={erros[`cat${String(i)}`]}
-              />
-              <MoneyField
-                label={`Valor ${String(i + 1)}`}
-                value={x.valor}
-                onChange={(v) => {
-                  setPartes(partes.map((y, j) => (j === i ? { ...y, valor: v } : y)));
-                }}
-                error={erros[`val${String(i)}`]}
-              />
-            </div>
-          ))}
-          <div className="rz-split-foot">
-            <span className="rz-split-actions">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={partes.length >= 10}
-                onClick={() => {
-                  setPartes([...partes, { categoryId: '', valor: '' }]);
-                }}
-              >
-                Adicionar categoria
-              </Button>
-              {partes.length > 2 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setPartes(partes.slice(0, -1));
-                  }}
-                >
-                  Tirar a última
-                </Button>
-              ) : null}
-            </span>
-            <span
-              className={`rz-num ${falta === 0 && total.ok ? 'rz-split-ok' : 'rz-split-left'}`}
-              aria-live="polite"
-            >
-              {!total.ok
-                ? 'Digite o valor total'
-                : falta === 0
-                  ? 'Tudo distribuído'
-                  : falta > 0
-                    ? `Falta ${formatBRL(falta)}`
-                    : `Passou ${formatBRL(-falta)}`}
-            </span>
-          </div>
-          {erros['partes'] ? (
-            <span className="rz-help" role="alert">
-              {erros['partes']}
-            </span>
-          ) : null}
-        </fieldset>
+        <EntrySplit
+          partes={partes}
+          onPartes={setPartes}
+          opcoes={opcoesSelect}
+          erros={erros}
+          totalOk={total.ok}
+          falta={falta}
+          focarPrimeira={ligouDivisao}
+        />
       )}
       <label className="rz-check-line">
         <span>Dividir em mais de uma categoria</span>
@@ -312,6 +301,7 @@ export function EntryForm(p: EntryFormProps) {
           className="rz-checkbox"
           checked={dividido}
           onChange={() => {
+            setLigouDivisao(!dividido);
             setDividido(!dividido);
           }}
         />
@@ -327,8 +317,10 @@ export function EntryForm(p: EntryFormProps) {
         <DateField
           label="Data"
           value={data}
-          {...(status === 'realizado' ? { max: hoje } : {})}
+          {...(status === 'realizado' ? { max: hoje, maxMessage: 'Data futura só como A vencer.' } : {})}
           onChange={setData}
+          error={erros['data']}
+          shortcuts={{ today: hoje, yesterday: shiftDate(hoje, -1) }}
         />
       </div>
       <fieldset className="rz-fieldset">

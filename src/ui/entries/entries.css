@@ -640,3 +640,51 @@
   font-size: 13px;
   color: var(--ink-muted);
 }
+
+/* D-058: Excluídos. */
+.rz-deleted-link {
+  display: flex;
+  justify-content: center;
+}
+.rz-deleted-link .rz-btn {
+  min-height: 44px;
+  color: var(--primary);
+}
+.rz-deleted-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.rz-deleted-row:last-child {
+  border-bottom: 0;
+}
+.rz-deleted-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rz-deleted-row .rz-btn {
+  min-height: 44px;
+}
+
+/* UT-2-01 com J-02: atalhos das categorias usadas há pouco, embaixo do campo. Cantos do design system,
+   não pílula (o teste de usuário apontou a pílula como desvio). */
+.rz-cat-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.rz-cat-recent .rz-chip {
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  padding: 0 var(--space-3);
+}
+.rz-cat-recent .rz-chip[aria-pressed='true'] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}

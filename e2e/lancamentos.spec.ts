@@ -54,11 +54,16 @@ test.describe('lançamentos', () => {
     await expect(totais).toContainText(`−\u00a0${reais('45,90')}`);
     expect(await saldoBanco(page)).toContain(reais('9.224,45'));
 
-    // J-02: abrir, digitar o valor e salvar; a categoria e a conta já vêm da última vez.
+    // J-02: abrir, digitar o valor, tocar na categoria usada há pouco e salvar. UT-2-01: a categoria
+    // não vem escolhida sozinha; a conta vem da última vez.
     const inicio = Date.now();
     const d = await novo(page);
     await d.getByLabel('Valor', { exact: true }).fill('12,00');
-    await expect(d.getByLabel('Categoria', { exact: true })).toHaveValue(/.+/);
+    await expect(d.getByLabel('Categoria', { exact: true })).toHaveValue('');
+    await d
+      .getByRole('group', { name: 'Categorias usadas há pouco' })
+      .getByRole('button', { name: 'Mercado' })
+      .click();
     await d.getByRole('button', { name: 'Salvar lançamento' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(Date.now() - inicio).toBeLessThan(10_000);

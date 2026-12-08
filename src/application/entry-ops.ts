@@ -18,8 +18,9 @@ import { money } from '@/domain/money';
 import type { OpsContext } from './account-ops';
 import { alreadyDone, contaDe, dataAte, domainSafe, writable } from './account-ops';
 import { AppError } from './errors';
-import type { Account, Category } from './model';
-import type { WorkspaceSnapshot } from './ports';
+import type { Account, Category, DeletedPending } from './model';
+import { ENTITY } from './model';
+import type { StoredItem, WorkspaceSnapshot } from './ports';
 import { attachmentCounts, rootFinder } from './attachment-ops';
 import { accountsOf, attachmentsOf, categoriesOf, workspaceOf } from './session-read';
 
@@ -148,15 +149,22 @@ function gravar(
   operationId: string,
   change: JournalChange,
   audit: { action: string; target: string; after?: unknown },
+  items: readonly StoredItem[] = [],
 ): Gravacao {
   return c.port.commit(workspaceId, {
     operationId,
     entries: change.add,
     ...(change.replace.length ? { replace: change.replace } : {}),
     ...(change.remove.length ? { remove: change.remove } : {}),
-    items: [],
+    items,
     audit,
   });
+}
+
+/** D-058: a cópia do pendente excluído, para aparecer em Excluídos. */
+function lixeira(e: JournalEntry, deletedOn: CivilDate, restored: boolean): StoredItem {
+  const data: DeletedPending = { id: e.entryId, entry: e, deletedOn, restored };
+  return { type: ENTITY.deletedPending, id: e.entryId, data };
 }
 
 /** Um lançamento de receita ou despesa que ainda vale (não excluído nem substituído por edição). */
@@ -227,12 +235,16 @@ export async function deleteEntry(
   const change = domainSafe(() =>
     deleteFlow({ operationId: input.operationId, workspaceId, date: original.date }, original),
   );
-  const result = await gravar(c, workspaceId, input.operationId, change, {
-    action: 'lancamento.excluir',
-    target: `entry/${original.entryId}`,
-    after: resumo(original),
-  });
   const estorno = change.add[0];
+  // Realizado vira estorno, que já fica no diário; pendente é apagado, então guarda uma cópia em Excluídos.
+  const result = await gravar(
+    c,
+    workspaceId,
+    input.operationId,
+    change,
+    { action: 'lancamento.excluir', target: `entry/${original.entryId}`, after: resumo(original) },
+    estorno ? [] : [lixeira(original, hojeDe(c, snap), false)],
+  );
   const undo: UndoToken = estorno
     ? { kind: 'estorno', entryId: estorno.entryId }
     : { kind: 'pendente', entry: original };
@@ -266,6 +278,7 @@ export async function undoDeleteEntry(
   const snap = await c.port.load(workspaceId);
   let change: JournalChange;
   let alvo: string;
+  let restaurado: StoredItem[] = [];
   if (input.undo.kind === 'pendente') {
     const original = input.undo.entry;
     if (original.workspaceId !== workspaceId) throw new AppError('INVALID', 'Lançamento de outro espaço.');
@@ -281,6 +294,7 @@ export async function undoDeleteEntry(
     }
     change = domainSafe(() => restorePending(original));
     alvo = original.entryId;
+    restaurado = [lixeira(original, hojeDe(c, snap), true)];
   } else {
     const id = input.undo.entryId;
     const exclusao = snap.entries.find((e) => e.entryId === id);
@@ -292,10 +306,14 @@ export async function undoDeleteEntry(
     );
     alvo = exclusao.links.deletes ?? id;
   }
-  return gravar(c, workspaceId, input.operationId, change, {
-    action: 'lancamento.desfazer-exclusao',
-    target: `entry/${alvo}`,
-  });
+  return gravar(
+    c,
+    workspaceId,
+    input.operationId,
+    change,
+    { action: 'lancamento.desfazer-exclusao', target: `entry/${alvo}` },
+    restaurado,
+  );
 }
 
 /** LAN-003: confirmar um pendente na data em que o dinheiro se moveu (nunca no futuro). */
@@ -319,16 +337,13 @@ export async function confirmEntry(
   });
 }
 
-/** As receitas e despesas que valem, da mais nova para a mais antiga, com conta e categorias da pessoa. */
-export async function listFlows(c: OpsContext, workspaceId: string): Promise<FlowRow[]> {
-  const snap = await c.port.load(workspaceId);
+/** Monta a linha que a interface mostra a partir de um lançamento de receita ou despesa do diário. */
+export function flowRowBuilder(snap: WorkspaceSnapshot): (e: JournalEntry) => FlowRow {
   const contaPorLedger = new Map<string, Account>(accountsOf(snap).map((a) => [a.ledgerAccountId, a]));
   const catPorLedger = new Map<string, Category>(categoriesOf(snap).map((x) => [x.ledgerAccountId, x]));
   const raiz = rootFinder(snap.entries);
   const anexos = attachmentCounts(attachmentsOf(snap));
-  const rows: FlowRow[] = [];
-  for (const e of activeEntries(snap.entries)) {
-    if (!isFlow(e)) continue;
+  return (e) => {
     const parts: PartInput[] = [];
     let accountId = '';
     let total = 0;
@@ -341,7 +356,7 @@ export async function listFlows(c: OpsContext, workspaceId: string): Promise<Flo
         total = l.amount;
       }
     }
-    rows.push({
+    return {
       entryId: e.entryId,
       kind: e.kind as FlowKind,
       date: e.date,
@@ -354,7 +369,14 @@ export async function listFlows(c: OpsContext, workspaceId: string): Promise<Flo
       note: e.meta['note'] ?? '',
       edited: e.links.replaces !== undefined,
       attachments: anexos.get(raiz(e.entryId)) ?? 0,
-    });
-  }
+    };
+  };
+}
+
+/** As receitas e despesas que valem, da mais nova para a mais antiga, com conta e categorias da pessoa. */
+export async function listFlows(c: OpsContext, workspaceId: string): Promise<FlowRow[]> {
+  const snap = await c.port.load(workspaceId);
+  const linha = flowRowBuilder(snap);
+  const rows = activeEntries(snap.entries).filter(isFlow).map(linha);
   return rows.sort((a, b) => b.date.localeCompare(a.date) || b.entryId.localeCompare(a.entryId));
 }

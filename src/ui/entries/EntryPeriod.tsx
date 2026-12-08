@@ -1,5 +1,5 @@
 // Cartão do período com os totais sempre visíveis (LAN-011) e o aviso com "Desfazer" (LAN-006).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FlowTotals } from '@/application/entry-list';
 import { monthLabel, shiftMonth } from '@/application/entry-list';
 import { formatBRL } from '@/application/format';
@@ -84,6 +84,11 @@ export function UndoToast(p: { texto: string; onUndo: () => void; onDone: () => 
   const { onDone } = p;
   // UT-5-01: enquanto o foco ou o ponteiro está no aviso, o tempo para de correr.
   const [parado, setParado] = useState(false);
+  const botao = useRef<HTMLButtonElement>(null);
+  // UT-5-02: o que foi excluído sumiu da tela; o foco vai para o "Desfazer", que é o próximo passo provável.
+  useEffect(() => {
+    botao.current?.focus();
+  }, []);
   useEffect(() => {
     if (parado) return undefined;
     const t = window.setTimeout(onDone, 10_000);
@@ -107,7 +112,7 @@ export function UndoToast(p: { texto: string; onUndo: () => void; onDone: () => 
         onPointerLeave={seguir}
       >
         <span>{p.texto}</span>
-        <button type="button" className="rz-toast-btn" onClick={p.onUndo}>
+        <button ref={botao} type="button" className="rz-toast-btn" onClick={p.onUndo}>
           Desfazer
         </button>
       </div>

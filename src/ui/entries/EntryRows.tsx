@@ -96,6 +96,7 @@ export function FlowRows(p: RowsProps & { rows: readonly FlowRow[]; label: strin
           ) : (
             <button
               type="button"
+              data-entry-id={r.entryId}
               className="rz-row-btn"
               onClick={() => {
                 p.onOpen(r.entryId);
@@ -149,4 +150,10 @@ export function DayGroups(p: RowsProps & { groups: readonly DayGroup[] }) {
       ) : null}
     </>
   );
+}
+
+/** UT-5-02: foca a linha do lançamento; se ela não está na tela, o título da página. */
+export function focarLinha(entryId: string): void {
+  const linha = document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`);
+  (linha ?? document.querySelector<HTMLElement>('main h1'))?.focus();
 }

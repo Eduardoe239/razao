@@ -1,6 +1,6 @@
 // Lançamentos: para onde foi o dinheiro? Mês, totais do filtro sempre visíveis, lista por dia e detalhe
 // (LAN-011, D-050). Excluir mostra "Desfazer" por 10 s (LAN-006). Busca, CSV e seleção em lote no I-05.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowFilter, FlowTab } from '@/application/entry-list';
 import {
   activeFilterCount,
@@ -23,16 +23,17 @@ import { EntryAttachments } from './EntryAttachments';
 import { EntryDetail } from './EntryDetail';
 import { EntryFilters } from './EntryFilters';
 import { EntryForm } from './EntryForm';
-import { DayGroups, flowTitle } from './EntryRows';
+import { FormSheet } from './FormSheet';
+import { DeletedSheet } from './DeletedSheet';
+import { EntriesActions } from './EntriesActions';
+import { DayGroups, flowTitle, focarLinha } from './EntryRows';
 import { ExportSheet, RecategorizeSheet } from './EntrySheets';
 import { PeriodCard, UndoToast } from './EntryPeriod';
 import { SearchSheet } from './SearchSheet';
 import { useEntries } from './useEntries';
 
-type Painel =
-  | { t: 'novo' | 'filtros' | 'buscar' | 'exportar' | 'recategorizar' | 'explicar' }
-  | { t: 'detalhe' | 'editar' | 'duplicar'; id: string }
-  | null;
+type Simples = 'novo' | 'filtros' | 'buscar' | 'exportar' | 'recategorizar' | 'explicar' | 'excluidos';
+type Painel = { t: Simples } | { t: 'detalhe' | 'editar' | 'duplicar'; id: string } | null;
 
 const TABS: readonly FlowTab[] = ['todos', 'entradas', 'saidas', 'a-vencer'];
 
@@ -50,7 +51,15 @@ export function EntriesPage(p: {
   const estado = useEntries(session, view, chave);
   const [filtro, setFiltro] = useState<FlowFilter>(() => emptyFilter(monthOfDate(view.asOf)));
   const [painel, setPainel] = useState<Painel>(null);
-  const [desfazer, setDesfazer] = useState<{ token: UndoToken; texto: string } | null>(null);
+  const [desfazer, setDesfazer] = useState<{ token: UndoToken; texto: string; id: string } | null>(null);
+  // UT-5-02: para onde o foco vai depois que a lista for relida (a linha mexida ou, sem ela, o título).
+  const foco = useRef<string | null>(null);
+  useEffect(() => {
+    const alvo = foco.current;
+    if (!alvo || estado.t !== 'ok') return;
+    foco.current = null;
+    focarLinha(alvo);
+  }, [estado]);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | undefined>();
   const [marcados, setMarcados] = useState<ReadonlySet<string> | null>(null);
@@ -68,6 +77,8 @@ export function EntriesPage(p: {
     setErro(undefined);
   };
   const gravou = (m: string) => {
+    // Depois de editar, o foco volta para a linha; depois de um novo, o navegador devolve a quem abriu.
+    if (painel?.t === 'editar' || painel?.t === 'detalhe') foco.current = painel.id;
     setPainel(null);
     setMarcados(null);
     setChave((c) => c + 1);
@@ -120,7 +131,8 @@ export function EntriesPage(p: {
     agir(
       async (operationId) => {
         const { undo } = await session.entries.remove(ws, { entryId: r.entryId, operationId });
-        if (undo) setDesfazer({ token: undo, texto: `${titulo(r)} excluído. Some dos totais.` });
+        if (undo)
+          setDesfazer({ token: undo, texto: `${titulo(r)} excluído. Some dos totais.`, id: r.entryId });
       },
       () => {
         setPainel(null);
@@ -143,38 +155,26 @@ export function EntriesPage(p: {
       (operationId) => session.entries.undoRemove(ws, { undo: d.token, operationId }),
       () => {
         gravou('Lançamento recuperado.');
+        foco.current = d.id;
       },
     );
   };
-  const abrir = (t: 'novo' | 'filtros' | 'buscar' | 'exportar' | 'recategorizar' | 'explicar') => () => {
+  const abrir = (t: Simples) => () => {
     setPainel({ t });
   };
 
   return (
     <div className="rz-blocks rz-enter">
-      <div className="rz-actions rz-entries-actions">
-        <Button variant="primary" icon="plus" className="rz-only-desktop" onClick={abrir('novo')}>
-          Novo lançamento
-        </Button>
-        <Button icon="search" onClick={abrir('buscar')}>
-          Buscar
-        </Button>
-        <Button icon="sliders" onClick={abrir('filtros')}>
-          {nFiltros ? `Filtros · ${String(nFiltros)}` : 'Filtros'}
-        </Button>
-        <Button icon="download" onClick={abrir('exportar')} aria-label="Exportar CSV">
-          <span className="rz-only-desktop">Exportar CSV</span>
-        </Button>
-        <Button
-          icon="check"
-          aria-pressed={marcados !== null}
-          onClick={() => {
-            setMarcados(marcados ? null : new Set());
-          }}
-        >
-          {marcados ? 'Cancelar seleção' : 'Selecionar'}
-        </Button>
-      </div>
+      <EntriesActions
+        filtros={nFiltros}
+        selecionando={marcados !== null}
+        onAbrir={(t) => {
+          abrir(t)();
+        }}
+        onSelecionar={() => {
+          setMarcados(marcados ? null : new Set());
+        }}
+      />
 
       <PeriodCard
         month={tab === 'a-vencer' ? null : filtro.month}
@@ -223,6 +223,28 @@ export function EntriesPage(p: {
         />
       )}
 
+      {estado.deleted.length ? (
+        <div className="rz-deleted-link">
+          <Button variant="ghost" size="sm" onClick={abrir('excluidos')}>
+            {`Ver excluídos (${String(estado.deleted.length)})`}
+          </Button>
+        </div>
+      ) : null}
+
+      {painel?.t === 'excluidos' ? (
+        <DeletedSheet
+          session={session}
+          workspaceId={ws}
+          deleted={estado.deleted}
+          categories={categories}
+          onClose={fechar}
+          onRestored={() => {
+            setChave((c) => c + 1);
+            p.onRefresh();
+          }}
+        />
+      ) : null}
+
       {marcados ? (
         <div className="rz-batch-bar" role="region" aria-label="Ações em lote">
           <span>
@@ -240,16 +262,19 @@ export function EntriesPage(p: {
       ) : null}
 
       {painel?.t === 'novo' ? (
-        <Sheet title="Novo lançamento" onClose={fechar}>
-          <EntryForm
-            session={session}
-            view={view}
-            categories={categories}
-            rows={rows}
-            suggest={sugerir}
-            onDone={gravou}
-          />
-        </Sheet>
+        <FormSheet title="Novo lançamento" onClose={fechar}>
+          {(onDirty) => (
+            <EntryForm
+              session={session}
+              view={view}
+              categories={categories}
+              rows={rows}
+              suggest={sugerir}
+              onDone={gravou}
+              onDirty={onDirty}
+            />
+          )}
+        </FormSheet>
       ) : null}
       {painel?.t === 'explicar' ? (
         <Sheet title="O que compõe estes totais" onClose={fechar}>
@@ -349,18 +374,25 @@ export function EntriesPage(p: {
         </Sheet>
       ) : null}
       {(painel?.t === 'editar' || painel?.t === 'duplicar') && aberto ? (
-        <Sheet title={painel.t === 'editar' ? 'Editar lançamento' : 'Duplicar lançamento'} onClose={fechar}>
-          <EntryForm
-            session={session}
-            view={view}
-            categories={categories}
-            rows={rows}
-            row={aberto}
-            suggest={sugerir}
-            duplicate={painel.t === 'duplicar'}
-            onDone={gravou}
-          />
-        </Sheet>
+        <FormSheet
+          title={painel.t === 'editar' ? 'Editar lançamento' : 'Duplicar lançamento'}
+          editing={painel.t === 'editar'}
+          onClose={fechar}
+        >
+          {(onDirty) => (
+            <EntryForm
+              session={session}
+              view={view}
+              categories={categories}
+              rows={rows}
+              row={aberto}
+              suggest={sugerir}
+              duplicate={painel.t === 'duplicar'}
+              onDone={gravou}
+              onDirty={onDirty}
+            />
+          )}
+        </FormSheet>
       ) : null}
       {desfazer ? <UndoToast texto={desfazer.texto} onUndo={voltar} onDone={semDesfazer} /> : null}
     </div>
