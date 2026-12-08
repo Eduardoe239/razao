@@ -42,7 +42,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   min-width: 0;
 }
@@ -75,8 +75,8 @@
 }
 .rz-page-q {
   margin: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   color: var(--ink-subtle);
 }
 .rz-blocks {
@@ -104,7 +104,7 @@
   max-width: none;
 }
 .rz-tx-icon {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .rz-suggest {
   display: grid;
@@ -138,8 +138,8 @@
 }
 .rz-bottom-btn {
   font: inherit;
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
   font-weight: 500;
   min-height: 52px;
   display: flex;
@@ -196,7 +196,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
     padding: 0 var(--space-2);
   }
@@ -212,7 +212,7 @@
   }
   .rz-nav-item {
     font: inherit;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 500;
     min-height: 40px;
     display: flex;
@@ -278,7 +278,7 @@
   }
   .rz-nav-sub {
     font: inherit;
-    font-size: 13px;
+    font-size: 0.8125rem;
     min-height: 36px;
     text-align: left;
     padding: 0 var(--space-3);
@@ -392,7 +392,7 @@
   min-height: 44px;
   display: flex;
   align-items: center;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--ink-muted);
 }
@@ -408,8 +408,8 @@
   gap: 2px;
 }
 .rz-facts dt {
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   font-weight: 500;
   color: var(--ink-muted);
 }
@@ -433,7 +433,7 @@
   padding: 10px var(--space-3);
   height: auto;
   min-height: 48px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .rz-config-tabs {
   display: block;
@@ -448,4 +448,9 @@
   .rz-top .rz-seg-btn {
     padding: 0 var(--space-3);
   }
+}
+
+/* UT-4-04: nenhum bloco do Início fica mais largo que a coluna, mesmo com fonte grande. */
+.rz-home > * {
+  min-width: 0;
 }

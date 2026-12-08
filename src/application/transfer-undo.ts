@@ -16,21 +16,31 @@ export interface TransferRow {
   readonly feeCents: number;
   readonly from: string;
   readonly to: string;
+  /** Identificadores das contas, para o filtro por conta em Lançamentos (UT-1-04). */
+  readonly fromId: string;
+  readonly toId: string;
+  readonly status: 'realizado' | 'pendente';
 }
 
-/** Transferências ainda valendo que tocam uma conta, da mais nova para a mais antiga. */
+/**
+ * Transferências ainda valendo, da mais nova para a mais antiga. Com `accountId`, só as que tocam essa conta;
+ * sem ela, todas do espaço (Lançamentos, UT-1-04).
+ */
 export async function listTransfers(
   c: OpsContext,
   workspaceId: string,
-  accountId: string,
+  accountId?: string,
 ): Promise<TransferRow[]> {
   const snap = await c.port.load(workspaceId);
   const contas = accountsOf(snap);
   const nome = new Map(contas.map((a) => [a.ledgerAccountId, a.name]));
-  const minha = contas.find((a) => a.id === accountId)?.ledgerAccountId;
-  if (!minha) throw new AppError('INVALID', 'Conta não encontrada neste espaço.');
+  const idDe = new Map(contas.map((a) => [a.ledgerAccountId, a.id]));
+  const minha = accountId === undefined ? null : contas.find((a) => a.id === accountId)?.ledgerAccountId;
+  if (minha === undefined) throw new AppError('INVALID', 'Conta não encontrada neste espaço.');
   return activeEntries(snap.entries)
-    .filter((e) => e.kind === 'transferencia' && e.lines.some((l) => l.accountId === minha))
+    .filter(
+      (e) => e.kind === 'transferencia' && (minha === null || e.lines.some((l) => l.accountId === minha)),
+    )
     .map((e) => {
       const para = e.lines.find((l) => l.side === 'D' && nome.has(l.accountId));
       const de = e.lines.find((l) => l.side === 'C' && nome.has(l.accountId));
@@ -44,6 +54,9 @@ export async function listTransfers(
         feeCents: fee,
         from: de ? (nome.get(de.accountId) ?? '') : '',
         to: para ? (nome.get(para.accountId) ?? '') : '',
+        fromId: de ? (idDe.get(de.accountId) ?? '') : '',
+        toId: para ? (idDe.get(para.accountId) ?? '') : '',
+        status: e.status,
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date));

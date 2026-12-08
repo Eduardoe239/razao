@@ -77,14 +77,14 @@ body {
 }
 .rz-integrity-when {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   color: var(--ink-muted);
 }
 .rz-integrity-ws-title {
   margin: 0 0 var(--space-2);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-weight: 600;
 }
 .rz-integrity-list {
@@ -117,13 +117,13 @@ body {
 }
 .rz-integrity-label {
   display: block;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-weight: 500;
 }
 .rz-integrity-detail {
   display: block;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   color: var(--ink-muted);
 }

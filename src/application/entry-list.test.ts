@@ -1,4 +1,5 @@
 // Filtros, totais e agrupamento da lista de lançamentos, com dados sintéticos (LAN-011).
+import type { TransferRow } from './transfer-undo';
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate } from '@/domain/civil-date';
 import type { FlowRow } from './entry-ops';
@@ -14,6 +15,7 @@ import {
   DUE_LABEL,
   groupByDay,
   toPay,
+  transfersFor,
   lastCategory,
   recentCategories,
   monthLabel,
@@ -139,6 +141,35 @@ describe('[LAN-011] filtros e totais da lista', () => {
     expect(p.rows.every((r) => r.kind === 'despesa')).toBe(true);
     expect(p.count).toBe(rows.filter((r) => r.status === 'pendente' && r.kind === 'despesa').length);
     expect(toPay([]).rows).toEqual([]);
+  });
+
+  it('[UT-1-04] transferências entram no dia delas, sem mexer no total, só onde fazem sentido', () => {
+    const t = (date: string, status: 'realizado' | 'pendente', fromId = 'a', toId = 'b'): TransferRow => ({
+      entryId: `t-${date}-${status}`,
+      date,
+      amountCents: 20000,
+      feeCents: 0,
+      from: 'Banco Azul',
+      to: 'Carteira',
+      fromId,
+      toId,
+      status,
+    });
+    const lista = [t('2026-12-07', 'realizado'), t('2026-11-30', 'realizado'), t('2026-12-20', 'pendente')];
+    const f = emptyFilter('2026-12');
+    expect(transfersFor(lista, f).map((x) => x.date)).toEqual(['2026-12-07', '2026-12-20']);
+    expect(transfersFor(lista, { ...f, tab: 'saidas' })).toEqual([]);
+    expect(transfersFor(lista, { ...f, tag: 'viagem' })).toEqual([]);
+    expect(transfersFor(lista, { ...f, accountIds: ['c'] })).toEqual([]);
+    expect(transfersFor(lista, { ...f, accountIds: ['b'] })).toHaveLength(2);
+    expect(transfersFor(lista, { ...f, tab: 'a-vencer' }).map((x) => x.status)).toEqual(['pendente']);
+    expect(transfersFor(lista, { ...f, status: 'realizado' })).toHaveLength(1);
+    // Dia só com transferência aparece, com total zero; a ordem segue do mais novo para o mais antigo.
+    const g = groupByDay([], transfersFor(lista, f));
+    expect(g.map((d) => [d.date, d.totalCents, d.transfers.length])).toEqual([
+      ['2026-12-20', 0, 1],
+      ['2026-12-07', 0, 1],
+    ]);
   });
 
   it('[UT-7-05] vence hoje não é atrasado: a mesma regra no Início, na lista e no detalhe', () => {

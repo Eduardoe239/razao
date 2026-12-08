@@ -44,8 +44,8 @@
   gap: 6px;
 }
 .rz-ob-progress-label {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   font-weight: 500;
   color: var(--ink-subtle);
 }
@@ -86,8 +86,8 @@
 }
 .rz-ob-hero {
   margin: 0;
-  font-size: 28px;
-  line-height: 36px;
+  font-size: 1.75rem;
+  line-height: 2.25rem;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -134,8 +134,8 @@
   gap: var(--space-3);
   text-align: center;
   font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   user-select: all;
@@ -204,7 +204,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--primary);
   cursor: pointer;
@@ -230,8 +230,8 @@
 }
 .rz-note p {
   margin: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   color: var(--ink-muted);
 }
 

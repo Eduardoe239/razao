@@ -5,7 +5,7 @@ import { categoryName, DUE_LABEL, dueState, signedCents } from '@/application/en
 import type { FlowRow } from '@/application/entry-ops';
 import { formatBRL, formatDate } from '@/application/format';
 import type { Category } from '@/application/model';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Amount, Badge, Button } from '../components/ds';
 import { Icon } from '../components/Icon';
 
@@ -115,7 +115,44 @@ export function FlowRows(p: RowsProps & { rows: readonly FlowRow[]; label: strin
 const PRIMEIRAS = 120;
 const POR_VEZ = 300;
 
-export function DayGroups(p: RowsProps & { groups: readonly DayGroup[] }) {
+/** UT-1-04: transferência na lista, no dia dela; tocar abre o detalhe com "Desfazer". */
+function TransferRows(p: { transfers: DayGroup['transfers']; onOpen: (entryId: string) => void }) {
+  if (!p.transfers.length) return null;
+  return (
+    <ul className="rz-list rz-transfer-rows" aria-label="Transferências">
+      {p.transfers.map((t) => (
+        <li key={t.entryId}>
+          <button
+            type="button"
+            data-entry-id={t.entryId}
+            className="rz-row-btn"
+            onClick={() => {
+              p.onOpen(t.entryId);
+            }}
+          >
+            <span className="rz-tx">
+              <span className="rz-tx-icon rz-tx-icon-transfer" aria-hidden="true">
+                <Icon name="transfer" size={18} />
+              </span>
+              <span className="rz-tx-main">
+                <span className="rz-tx-title">Transferência</span>
+                <span className="rz-tx-meta">
+                  {t.status === 'pendente' ? 'A vencer · ' : ''}
+                  {`${t.from} → ${t.to}`}
+                </span>
+              </span>
+              <span className="rz-tx-right rz-num rz-tx-neutral">{formatBRL(t.amountCents)}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DayGroups(
+  p: RowsProps & { groups: readonly DayGroup[]; onOpenTransfer?: (entryId: string) => void },
+) {
   const [limite, setLimite] = useState(PRIMEIRAS);
   const total = p.groups.reduce((n, g) => n + g.rows.length, 0);
   const visiveis: DayGroup[] = [];
@@ -134,7 +171,8 @@ export function DayGroups(p: RowsProps & { groups: readonly DayGroup[] }) {
             <span>{g.label}</span>
             <span className="rz-num">{formatBRL(g.totalCents, { signed: true })}</span>
           </div>
-          <FlowRows {...p} rows={g.rows} label={g.label} />
+          {g.rows.length ? <FlowRows {...p} rows={g.rows} label={g.label} /> : null}
+          {p.onOpenTransfer ? <TransferRows transfers={g.transfers} onOpen={p.onOpenTransfer} /> : null}
         </section>
       ))}
       {faltam > 0 ? (
@@ -152,8 +190,18 @@ export function DayGroups(p: RowsProps & { groups: readonly DayGroup[] }) {
   );
 }
 
-/** UT-5-02: foca a linha do lançamento; se ela não está na tela, o título da página. */
-export function focarLinha(entryId: string): void {
-  const linha = document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`);
-  (linha ?? document.querySelector<HTMLElement>('main h1'))?.focus();
+/**
+ * UT-5-02: quem chama guarda no ref o lançamento mexido; quando a lista é relida (`lida` muda), o foco vai
+ * para a linha dele ou, se ela não está na tela, para o título da página.
+ */
+export function useFocoDepois(lida: unknown) {
+  const foco = useRef<string | null>(null);
+  useEffect(() => {
+    const alvo = foco.current;
+    if (!alvo || !lida) return;
+    foco.current = null;
+    const linha = document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(alvo)}"]`);
+    (linha ?? document.querySelector<HTMLElement>('main h1'))?.focus();
+  }, [lida]);
+  return foco;
 }

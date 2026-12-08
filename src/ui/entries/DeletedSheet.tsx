@@ -87,3 +87,43 @@ export function DeletedSheet(p: {
     </Sheet>
   );
 }
+
+/** O link "Ver excluídos (N)" no fim da lista e o painel que ele abre. Sem excluídos, nada aparece. */
+export function DeletedArea(p: {
+  session: VaultSession;
+  workspaceId: string;
+  deleted: readonly DeletedRow[];
+  categories: readonly Category[];
+  onRestored: () => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <>
+      {p.deleted.length ? (
+        <div className="rz-deleted-link">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setAberto(true);
+            }}
+          >
+            {`Ver excluídos (${String(p.deleted.length)})`}
+          </Button>
+        </div>
+      ) : null}
+      {aberto ? (
+        <DeletedSheet
+          session={p.session}
+          workspaceId={p.workspaceId}
+          deleted={p.deleted}
+          categories={p.categories}
+          onClose={() => {
+            setAberto(false);
+          }}
+          onRestored={p.onRestored}
+        />
+      ) : null}
+    </>
+  );
+}

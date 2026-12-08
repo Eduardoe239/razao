@@ -1,6 +1,6 @@
 // Lançamentos: para onde foi o dinheiro? Mês, totais do filtro sempre visíveis, lista por dia e detalhe
 // (LAN-011, D-050). Excluir mostra "Desfazer" por 10 s (LAN-006). Busca, CSV e seleção em lote no I-05.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { FlowFilter, FlowTab } from '@/application/entry-list';
 import {
   activeFilterCount,
@@ -10,6 +10,7 @@ import {
   groupByDay,
   monthLabel,
   monthOfDate,
+  transfersFor,
 } from '@/application/entry-list';
 import type { FlowRow, UndoToken } from '@/application/entry-ops';
 import { createSuggester } from '@/application/ai';
@@ -17,23 +18,25 @@ import { explainFlows } from '@/application/explain';
 import { ExplainSheet } from '../ai/ExplainSheet';
 import { messageFor } from '@/application/errors';
 import type { VaultSession, WorkspaceView } from '@/application/session';
-import { Alert, Button, EmptyState } from '../components/ds';
+import { Alert, Button } from '../components/ds';
 import { Sheet } from '../components/Sheet';
 import { EntryAttachments } from './EntryAttachments';
 import { EntryDetail } from './EntryDetail';
 import { EntryFilters } from './EntryFilters';
 import { EntryForm } from './EntryForm';
 import { FormSheet } from './FormSheet';
-import { DeletedSheet } from './DeletedSheet';
+import { DeletedArea } from './DeletedSheet';
+import { TransferSheet } from './TransferSheet';
 import { EntriesActions } from './EntriesActions';
-import { DayGroups, flowTitle, focarLinha } from './EntryRows';
+import { EntriesList } from './EntriesList';
+import { flowTitle, useFocoDepois } from './EntryRows';
 import { ExportSheet, RecategorizeSheet } from './EntrySheets';
 import { PeriodCard, UndoToast } from './EntryPeriod';
 import { SearchSheet } from './SearchSheet';
 import { useEntries } from './useEntries';
 
-type Simples = 'novo' | 'filtros' | 'buscar' | 'exportar' | 'recategorizar' | 'explicar' | 'excluidos';
-type Painel = { t: Simples } | { t: 'detalhe' | 'editar' | 'duplicar'; id: string } | null;
+type Simples = 'novo' | 'filtros' | 'buscar' | 'exportar' | 'recategorizar' | 'explicar';
+type Painel = { t: Simples } | { t: 'detalhe' | 'editar' | 'duplicar' | 'transferencia'; id: string } | null;
 
 const TABS: readonly FlowTab[] = ['todos', 'entradas', 'saidas', 'a-vencer'];
 
@@ -52,14 +55,7 @@ export function EntriesPage(p: {
   const [filtro, setFiltro] = useState<FlowFilter>(() => emptyFilter(monthOfDate(view.asOf)));
   const [painel, setPainel] = useState<Painel>(null);
   const [desfazer, setDesfazer] = useState<{ token: UndoToken; texto: string; id: string } | null>(null);
-  // UT-5-02: para onde o foco vai depois que a lista for relida (a linha mexida ou, sem ela, o título).
-  const foco = useRef<string | null>(null);
-  useEffect(() => {
-    const alvo = foco.current;
-    if (!alvo || estado.t !== 'ok') return;
-    foco.current = null;
-    focarLinha(alvo);
-  }, [estado]);
+  const focoRef = useFocoDepois(estado.t === 'ok' ? estado : null);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | undefined>();
   const [marcados, setMarcados] = useState<ReadonlySet<string> | null>(null);
@@ -78,7 +74,7 @@ export function EntriesPage(p: {
   };
   const gravou = (m: string) => {
     // Depois de editar, o foco volta para a linha; depois de um novo, o navegador devolve a quem abriu.
-    if (painel?.t === 'editar' || painel?.t === 'detalhe') foco.current = painel.id;
+    if (painel?.t === 'editar' || painel?.t === 'detalhe') focoRef.current = painel.id;
     setPainel(null);
     setMarcados(null);
     setChave((c) => c + 1);
@@ -108,6 +104,9 @@ export function EntriesPage(p: {
   const { rows, categories } = estado;
   const f = { ...filtro, tab };
   const lista = filterFlows(rows, f, categories);
+  const transf = marcados ? [] : transfersFor(estado.transfers, f);
+  const transfAberta =
+    painel?.t === 'transferencia' ? estado.transfers.find((x) => x.entryId === painel.id) : undefined;
   const totais = flowTotals(lista);
   const nFiltros = activeFilterCount(f);
   const aberto = painel && 'id' in painel ? rows.find((r) => r.entryId === painel.id) : undefined;
@@ -155,7 +154,7 @@ export function EntriesPage(p: {
       (operationId) => session.entries.undoRemove(ws, { undo: d.token, operationId }),
       () => {
         gravou('Lançamento recuperado.');
-        foco.current = d.id;
+        focoRef.current = d.id;
       },
     );
   };
@@ -185,65 +184,47 @@ export function EntriesPage(p: {
         onExplain={iaLigada && tab !== 'a-vencer' ? abrir('explicar') : undefined}
       />
 
-      {lista.length === 0 ? (
-        <div className="rz-card">
-          <EmptyState
-            title={rows.length === 0 ? 'Nenhum lançamento ainda' : 'Nada neste filtro'}
-            text={
-              rows.length === 0
-                ? 'Registre uma entrada ou uma saída pelo botão de novo lançamento.'
-                : 'Troque o mês ou limpe os filtros para ver mais lançamentos.'
-            }
-          />
-        </div>
-      ) : (
-        <DayGroups
-          key={`${tab}/${filtro.month}`}
-          groups={groupByDay(lista)}
-          today={view.asOf}
-          categories={categories}
-          accountNames={contas}
-          onOpen={(id) => {
-            setErro(undefined);
-            setPainel({ t: 'detalhe', id });
-          }}
-          selection={
-            marcados
-              ? {
-                  marked: marcados,
-                  toggle: (id) => {
-                    const n = new Set(marcados);
-                    if (n.has(id)) n.delete(id);
-                    else n.add(id);
-                    setMarcados(n);
-                  },
-                }
-              : undefined
-          }
-        />
-      )}
+      <EntriesList
+        groups={groupByDay(lista, transf)}
+        semNada={rows.length === 0 && estado.transfers.length === 0}
+        vazioNoFiltro={lista.length === 0 && transf.length === 0}
+        chave={`${tab}/${filtro.month}`}
+        today={view.asOf}
+        categories={categories}
+        accountNames={contas}
+        caption={`Lançamentos de ${monthLabel(filtro.month).toLocaleLowerCase('pt-BR')}`}
+        onOpen={(id) => {
+          setErro(undefined);
+          setPainel({ t: 'detalhe', id });
+        }}
+        onOpenTransfer={(id) => {
+          setPainel({ t: 'transferencia', id });
+        }}
+        selection={
+          marcados
+            ? {
+                marked: marcados,
+                toggle: (id) => {
+                  const n = new Set(marcados);
+                  if (n.has(id)) n.delete(id);
+                  else n.add(id);
+                  setMarcados(n);
+                },
+              }
+            : undefined
+        }
+      />
 
-      {estado.deleted.length ? (
-        <div className="rz-deleted-link">
-          <Button variant="ghost" size="sm" onClick={abrir('excluidos')}>
-            {`Ver excluídos (${String(estado.deleted.length)})`}
-          </Button>
-        </div>
-      ) : null}
-
-      {painel?.t === 'excluidos' ? (
-        <DeletedSheet
-          session={session}
-          workspaceId={ws}
-          deleted={estado.deleted}
-          categories={categories}
-          onClose={fechar}
-          onRestored={() => {
-            setChave((c) => c + 1);
-            p.onRefresh();
-          }}
-        />
-      ) : null}
+      <DeletedArea
+        session={session}
+        workspaceId={ws}
+        deleted={estado.deleted}
+        categories={categories}
+        onRestored={() => {
+          setChave((c) => c + 1);
+          p.onRefresh();
+        }}
+      />
 
       {marcados ? (
         <div className="rz-batch-bar" role="region" aria-label="Ações em lote">
@@ -343,6 +324,16 @@ export function EntriesPage(p: {
           />
         </Sheet>
       ) : null}
+      {transfAberta ? (
+        <TransferSheet
+          session={session}
+          workspaceId={ws}
+          transfer={transfAberta}
+          onClose={fechar}
+          onUndone={gravou}
+        />
+      ) : null}
+
       {painel?.t === 'detalhe' && aberto ? (
         <Sheet title={titulo(aberto)} onClose={fechar} bottom>
           <EntryDetail

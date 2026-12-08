@@ -2,6 +2,7 @@
 // Tudo puro e sem tela, para a interface só desenhar e os testes conferirem as contas.
 import type { CivilDate } from '@/domain/civil-date';
 import { parseCivilDate, toDayNumber } from '@/domain/civil-date';
+import type { TransferRow } from './transfer-undo';
 import type { FlowRow } from './entry-ops';
 import type { Category } from './model';
 
@@ -171,8 +172,23 @@ export const monthOfDate = (date: CivilDate): string => date.slice(0, 7);
 export interface DayGroup {
   readonly date: CivilDate;
   readonly label: string;
+  /** Só receitas e despesas: transferência não muda o total, o dinheiro continua seu. */
   readonly totalCents: number;
   readonly rows: readonly FlowRow[];
+  readonly transfers: readonly TransferRow[];
+}
+
+/**
+ * UT-1-04: as transferências também aparecem em Lançamentos, no dia delas. Só em "Todos" e "A vencer",
+ * sem filtro de categoria ou etiqueta (transferência não tem nenhuma das duas), e respeitando conta e situação.
+ */
+export function transfersFor(transfers: readonly TransferRow[], f: FlowFilter): TransferRow[] {
+  if (f.tab === 'entradas' || f.tab === 'saidas' || f.categoryIds.length || f.tag) return [];
+  return transfers.filter((t) => {
+    if (f.tab === 'a-vencer' ? t.status !== 'pendente' : t.date.slice(0, 7) !== f.month) return false;
+    if (f.status !== 'todos' && t.status !== f.status) return false;
+    return !f.accountIds.length || f.accountIds.includes(t.fromId) || f.accountIds.includes(t.toId);
+  });
 }
 
 /**
@@ -190,22 +206,27 @@ export const DUE_LABEL: Readonly<Record<DueState, string>> = {
 };
 
 /** Do dia mais novo para o mais antigo. A situação de cada pendente vai na própria linha (dueState). */
-export function groupByDay(rows: readonly FlowRow[]): DayGroup[] {
-  const grupos = new Map<string, FlowRow[]>();
-  for (const r of [...rows].sort((a, b) => b.date.localeCompare(a.date))) {
-    const lista = grupos.get(r.date) ?? [];
-    lista.push(r);
-    grupos.set(r.date, lista);
-  }
-  return [...grupos].map(([d, lista]) => {
-    const date = parseCivilDate(d);
-    return {
-      date,
-      label: dayLabel(date),
-      totalCents: lista.reduce((t, r) => t + signedCents(r), 0),
-      rows: lista,
-    };
-  });
+export function groupByDay(rows: readonly FlowRow[], transfers: readonly TransferRow[] = []): DayGroup[] {
+  const dias = new Map<string, { rows: FlowRow[]; transfers: TransferRow[] }>();
+  const dia = (d: string) => {
+    const x = dias.get(d) ?? { rows: [], transfers: [] };
+    dias.set(d, x);
+    return x;
+  };
+  for (const r of rows) dia(r.date).rows.push(r);
+  for (const t of transfers) dia(t.date).transfers.push(t);
+  return [...dias]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([d, x]) => {
+      const date = parseCivilDate(d);
+      return {
+        date,
+        label: dayLabel(date),
+        totalCents: x.rows.reduce((t, r) => t + signedCents(r), 0),
+        rows: x.rows,
+        transfers: x.transfers,
+      };
+    });
 }
 
 /** "Transporte › Combustível". Categoria que sumiu aparece como "Sem categoria", nunca some da lista. */

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { messageFor } from '@/application/errors';
 import type { DeletedRow } from '@/application/deleted-ops';
+import type { TransferRow } from '@/application/transfer-undo';
 import type { FlowRow } from '@/application/entry-ops';
 import type { Category, CategoryRuleItem } from '@/application/model';
 import type { VaultSession, WorkspaceView } from '@/application/session';
@@ -17,6 +18,8 @@ export type EntriesState =
       readonly rules: readonly CategoryRuleItem[];
       /** D-058: o que pode voltar de Excluídos. */
       readonly deleted: readonly DeletedRow[];
+      /** UT-1-04: as transferências também aparecem na lista. */
+      readonly transfers: readonly TransferRow[];
     };
 
 /**
@@ -34,12 +37,13 @@ export function useEntries(session: VaultSession, view: WorkspaceView, chave = 0
         await session.entries.ensureDefaults(workspaceId);
         categories = await session.entries.categories(workspaceId);
       }
-      const [rows, rules, deleted] = await Promise.all([
+      const [rows, rules, deleted, transfers] = await Promise.all([
         session.entries.list(workspaceId),
         session.entries.rules(workspaceId),
         session.entries.deleted(workspaceId),
+        session.listTransfers(workspaceId),
       ]);
-      if (vivo) setEstado({ t: 'ok', rows, categories, rules, deleted });
+      if (vivo) setEstado({ t: 'ok', rows, categories, rules, deleted, transfers });
     };
     ler().catch((e: unknown) => {
       if (vivo) setEstado({ t: 'erro', msg: messageFor(e) });

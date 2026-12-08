@@ -332,7 +332,7 @@ export class VaultSession {
   }
 
   /** UT-7-01: as transferências de uma conta e o "Desfazer" delas. */
-  listTransfers = (ws: string, accountId: string) => listTransfers(this.ctx, ws, accountId);
+  listTransfers = (ws: string, accountId?: string) => listTransfers(this.ctx, ws, accountId);
   undoTransfer = (ws: string, input: { entryId: string; operationId: string }) =>
     undoTransfer(this.ctx, ws, input);
 

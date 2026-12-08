@@ -20,13 +20,20 @@ for (const s of t.shadow.tokens) {
   escuro.push(`  --${s.name}: ${s.value.dark};`);
 }
 
+// UT-4-04: texto em rem, para acompanhar a fonte escolhida no sistema (16 px = 1 rem).
+// Espaços e raios seguem em px: a fonte maior não deve espalhar a tela.
+const rem = (v) => {
+  const m = /^(\d+(?:\.\d+)?)px$/.exec(String(v));
+  return m ? `${String(Number(m[1]) / 16)}rem` : v;
+};
+
 const fixos = [];
 // A fonte vem empacotada no app (Inter Variable), nunca de um servidor de terceiros (SEC-03).
 fixos.push(`  --font-sans: "Inter Variable", ${t.type.families.sans};`);
 for (const g of t.type.groups) {
   for (const s of g.styles) {
-    fixos.push(`  --text-${s.name}-size: ${s.fontSize};`);
-    fixos.push(`  --text-${s.name}-line: ${s.lineHeight};`);
+    fixos.push(`  --text-${s.name}-size: ${rem(s.fontSize)};`);
+    fixos.push(`  --text-${s.name}-line: ${rem(s.lineHeight)};`);
     fixos.push(`  --text-${s.name}-weight: ${s.fontWeight};`);
     if (s.letterSpacing) fixos.push(`  --text-${s.name}-tracking: ${s.letterSpacing};`);
   }

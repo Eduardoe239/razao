@@ -221,3 +221,117 @@ test('[UT-2-03, UT-5-01, UT-5-02] excluído vai para Excluídos e volta; o foco 
   await ex.getByRole('button', { name: 'Fechar' }).click();
   await expect(linha).toBeVisible();
 });
+
+// ---- Lote 3 do I-01b: fonte do sistema, zoom, 360 px, transferências na lista e tabela ----
+
+/** Rola para o lado? Mede o documento inteiro, não só a tela visível. */
+const rolaParaOLado = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+
+test('[UT-4-04] com 320 px (360 px com zoom de 150%) e fonte do sistema em 150%, nada rola para o lado', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await criarCofre(page, false);
+  const telas = [
+    '#/inicio/visao-geral',
+    '#/lancamentos/todos',
+    '#/contas/contas',
+    '#/planejamento/visao',
+    '#/config/backup',
+    '#/config/categorias',
+  ];
+  for (const fonte of ['100%', '150%']) {
+    // Fonte maior no sistema = fonte maior na raiz; tudo que é texto está em rem e acompanha.
+    await page.evaluate((f) => {
+      document.documentElement.style.fontSize = f;
+    }, fonte);
+    for (const t of telas) {
+      await page.evaluate((h) => {
+        location.hash = h;
+      }, t);
+      await expect(page.locator('main h1')).toBeVisible();
+      expect(await rolaParaOLado(page), `${t} com fonte ${fonte}`).toBe(false);
+    }
+  }
+  const tamanho = await page.evaluate(() => getComputedStyle(document.body).fontSize);
+  expect(tamanho).toBe('22.5px');
+});
+
+test('[UT-7-03] no celular, os totais do mês ficam um por linha, sem grudar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await criarCofre(page, false);
+  await page.goto('/#/lancamentos/todos');
+  const totais = page.getByRole('region', { name: 'Período e totais' }).locator('.rz-totals > div');
+  await expect(totais).toHaveCount(3);
+  const caixas = await totais.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  expect(caixas[1]).toBeGreaterThan(caixas[0] ?? 0);
+  expect(caixas[2]).toBeGreaterThan(caixas[1] ?? 0);
+});
+
+test('[UT-1-04] transferência aparece em Lançamentos, sem mexer nos totais, e pode ser desfeita dali', async ({
+  page,
+}) => {
+  await criarCofre(page, false);
+  await page.goto('/#/contas/contas');
+  await page.getByRole('button', { name: 'Nova conta' }).click();
+  const n = page.getByRole('dialog');
+  await n.getByLabel('Nome da conta').fill('Carteira');
+  await n.getByLabel('Saldo de hoje').fill('100,00');
+  await n.getByRole('button', { name: 'Criar conta' }).click();
+  await expect(page.getByRole('status').getByText('Conta Carteira criada')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Carteira / }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Transferir' }).click();
+  const t = page.getByRole('dialog');
+  await t.getByLabel('Valor').fill('50,00');
+  await t.getByRole('button', { name: 'Transferir' }).click();
+  await expect(page.getByRole('status').getByText(/Transferência de R\$\s50,00/)).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.goto('/#/lancamentos/todos');
+  const linha = page
+    .getByRole('list', { name: 'Transferências' })
+    .getByRole('button', { name: /Transferência/ });
+  await expect(linha).toContainText('Carteira →');
+  const totais = page.getByRole('region', { name: 'Período e totais' });
+  await expect(totais).not.toContainText('50,00');
+  await linha.click();
+  const det = page.getByRole('dialog', { name: 'Transferência' });
+  await det.getByRole('button', { name: 'Desfazer transferência' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Desfazer', exact: true }).click();
+  await expect(page.getByRole('status').getByText('Transferência desfeita.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Transferências' })).toHaveCount(0);
+});
+
+test('[UT-2-05] no computador, a lista vira tabela e a escolha fica guardada', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await criarCofre(page, false);
+  await page.goto('/#/lancamentos/todos');
+  await page.getByRole('button', { name: 'Novo lançamento' }).filter({ visible: true }).first().click();
+  const d = page.getByRole('dialog', { name: 'Novo lançamento' });
+  await d.getByLabel('Valor', { exact: true }).fill('126,40');
+  await d.getByLabel('Descrição').fill('Mercado Bom Preço');
+  await d.getByLabel('Categoria', { exact: true }).selectOption({ index: 1 });
+  await d.getByRole('button', { name: 'Salvar lançamento' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('group', { name: 'Como mostrar' }).getByRole('button', { name: 'Tabela' }).click();
+  const tabela = page.getByRole('table');
+  await expect(tabela.getByRole('columnheader')).toHaveText([
+    'Data',
+    'Descrição',
+    'Categoria',
+    'Conta',
+    'Situação',
+    'Valor',
+  ]);
+  await tabela.getByRole('button', { name: 'Mercado Bom Preço' }).click();
+  await expect(page.getByRole('dialog', { name: 'Mercado Bom Preço' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.getByLabel('Senha do cofre').fill(SENHA);
+  await page.getByRole('button', { name: 'Desbloquear' }).click();
+  await page.goto('/#/lancamentos/todos');
+  await expect(page.getByRole('table')).toBeVisible();
+});
