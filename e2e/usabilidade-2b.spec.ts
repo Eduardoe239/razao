@@ -110,7 +110,8 @@ test('[UT-2-06] Backup e segurança explica como usar em outro aparelho', async 
 // ---- Lote 2 do I-01b: formulário, foco e exclusão ----
 
 async function abrirNovo(page: import('@playwright/test').Page) {
-  await page.goto('/#/lancamentos/todos');
+  // Ir de novo para o mesmo endereço recarrega a página no WebKit, e recarregar fecha o cofre.
+  if (!page.url().endsWith('#/lancamentos/todos')) await page.goto('/#/lancamentos/todos');
   await page.getByRole('button', { name: 'Novo lançamento' }).filter({ visible: true }).first().click();
   return page.getByRole('dialog', { name: 'Novo lançamento' });
 }
