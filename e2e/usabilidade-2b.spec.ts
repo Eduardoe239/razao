@@ -332,6 +332,10 @@ test('[UT-2-05] no computador, a lista vira tabela e a escolha fica guardada', a
   await page.reload();
   await page.getByLabel('Senha do cofre').fill(SENHA);
   await page.getByRole('button', { name: 'Desbloquear' }).click();
-  await page.goto('/#/lancamentos/todos');
+  await expect(page.getByLabel('Senha do cofre')).toHaveCount(0);
+  // Troca o hash sem recarregar: no WebKit, goto para o mesmo hash recarrega e bloqueia o cofre.
+  await page.evaluate(() => {
+    location.hash = '#/lancamentos/todos';
+  });
   await expect(page.getByRole('table')).toBeVisible();
 });
